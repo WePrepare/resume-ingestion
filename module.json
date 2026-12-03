@@ -2,7 +2,7 @@
   "module": "M01",
   "name": "Resume Ingestion & Claim Extraction",
   "spec": "plan_in_depth/M01_Resume_Ingestion.md",
-  "repo": "https://github.com/MNEMOS-PREP/resume-ingestion",
+  "repo": "https://github.com/WePrepare/resume-ingestion",
   "owner": "E3",
   "phase": "1",
   "ports": {
@@ -10,7 +10,7 @@
     "frontend": 5201
   },
   "core": {
-    "repo": "https://github.com/MNEMOS-PREP/Platform_Core",
+    "repo": "https://github.com/WePrepare/Platform_Core",
     "version": "v0.6.0"
   },
 
@@ -26,7 +26,7 @@
     {
       "module": "M04",
       "name": "Skill Graph & MNEMOS Memory",
-      "repo": "https://github.com/MNEMOS-PREP/Memory",
+      "repo": "https://github.com/WePrepare/Memory",
       "reason": "the concept ontology to scan a resume against, and label -> concept_id resolution for every skill we find",
       "on_missing": "Skill mapping — needs M04 Skill Graph. We still read the skills off your resume; they just aren't tied to the ontology yet, so nothing downstream can test them.",
       "base_url": "http://127.0.0.1:8104",
@@ -36,7 +36,7 @@
     {
       "module": "M06",
       "name": "Mock Interview Engine",
-      "repo": "https://github.com/MNEMOS-PREP/Mock_Interview_Engine",
+      "repo": "https://github.com/WePrepare/Mock_Interview_Engine",
       "reason": "runs the 2-minute defend drill a student starts from a risky claim (§2.3 Screen 5). AC-1.8 - the share of students who run one - is this module's stated KPI",
       "on_missing": "Practising a claim — needs M06 Mock Interview Engine. The questions on each card are the ones it would ask you, and nothing else on the Claim Map is affected.",
       "base_url": "http://127.0.0.1:8106",

@@ -7,7 +7,7 @@
 > Spec: [plan_in_depth/M01_Resume_Ingestion.md](plan_in_depth/M01_Resume_Ingestion.md) · Running list: [plan_in_depth/M01_TODO.md](plan_in_depth/M01_TODO.md) · Ports: API `8101`, web `5201` ([PORTS.txt](PORTS.txt))
 
 ```bash
-git clone https://github.com/MNEMOS-PREP/resume-ingestion
+git clone https://github.com/WePrepare/resume-ingestion
 cd resume-ingestion
 python -m venv Backend/.venv && Backend/.venv/Scripts/python -m pip install -e ".[dev]"
 Backend/.venv/Scripts/python -m pytest       # 170 passed, no network, no API key
