@@ -1,6 +1,6 @@
 ===============================================================================
   M01 — RESUME INGESTION & CLAIM EXTRACTION · WHAT THIS MODULE NEEDS
-  Repo: https://github.com/MNEMOS-PREP/resume-ingestion
+  Repo: https://github.com/WePrepare/resume-ingestion
   Spec: plan_in_depth/M01_Resume_Ingestion.md
   The machine-readable version is module.json. This is the one for humans.
   Last updated: 2026-08-23
@@ -20,7 +20,7 @@ one and what it costs.
 UPSTREAM
 -------------------------------------------------------------------------------
   M04  Skill Graph & MNEMOS Memory          http://127.0.0.1:8104
-       Repo: https://github.com/MNEMOS-PREP/Memory
+       Repo: https://github.com/WePrepare/Memory
        Health: GET :8104/health
 
        Needs it for:  two things, and they fail separately.
@@ -117,9 +117,9 @@ you change a response shape, these are who you break.
 
 SHARED PLATFORM CODE  —  a versioned dependency, not a copy
 -------------------------------------------------------------------------------
-    https://github.com/MNEMOS-PREP/Platform_Core   (public)   pinned at v0.6.0
+    https://github.com/WePrepare/Platform_Core   (public)   pinned at v0.6.0
 
-    Backend    ai-core @ git+https://github.com/MNEMOS-PREP/Platform_Core@v0.6.0#subdirectory=python
+    Backend    ai-core @ git+https://github.com/WePrepare/Platform_Core@v0.6.0#subdirectory=python
 
 Supplies `ai_core.dependencies` - the probing and the `/v1/deps` shape. When
 spans land, `ai_core.evidence.EvidenceSpan` is the platform type for them;
