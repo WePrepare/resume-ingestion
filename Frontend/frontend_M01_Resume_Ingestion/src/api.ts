@@ -229,10 +229,29 @@ export function useModuleStatus() {
   });
 }
 
+/**
+ * `/v1/deps` as M01 answers it: a bare list.
+ *
+ * Every module serves that path, and only the shell's dev server routes it to
+ * the screen asking. Where that routing is missing (the production build),
+ * another module's `{module, dependencies}` arrives, and `.find`/`.some` on it
+ * throw (Deployment_Analysis e2e, 2026-12-05: M02's and M06's screens went
+ * blank so). An answer that is not M01's reads as no rows, never as a crash and
+ * never as another module's list.
+ */
+export function asOwnDeps(payload: unknown): Deps {
+  if (Array.isArray(payload)) return payload as Deps;
+  if (payload && typeof payload === "object" && (payload as { module?: unknown }).module === "M01") {
+    const list = (payload as { dependencies?: unknown }).dependencies;
+    return Array.isArray(list) ? (list as Deps) : [];
+  }
+  return [];
+}
+
 export function useDeps() {
   return useQuery({
     queryKey: m01Keys.deps,
-    queryFn: () => meta<Deps>("/v1/deps"),
+    queryFn: async () => asOwnDeps(await meta<unknown>("/v1/deps")),
     retry: false,
   });
 }
