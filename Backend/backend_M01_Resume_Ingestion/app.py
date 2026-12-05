@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from ai_core.modules_meta import ModuleStatus, module_status
 from ai_core.schema_repair import ensure_schema
@@ -18,7 +19,13 @@ log = logging.getLogger("uvicorn.error")
 #: SQLite here by default; `M01_DATABASE_URL` points it elsewhere (Postgres in a
 #: deployment), as every later module already allows. The SQLite-only
 #: `check_same_thread` argument is passed only to SQLite.
-DATABASE_URL = os.getenv("M01_DATABASE_URL", "sqlite:///dev_m01.db")
+#:
+#: The default file sits in Backend/ wherever the server is started from, as
+#: in every later module. A bare `sqlite:///dev_m01.db` followed the working
+#: directory: started from the repo root, M01 quietly opened a second, empty
+#: database there and every resume a student had uploaded seemed gone.
+BACKEND = Path(__file__).resolve().parents[1]
+DATABASE_URL = os.getenv("M01_DATABASE_URL", f"sqlite:///{(BACKEND / 'dev_m01.db').as_posix()}")
 engine = create_engine(
     DATABASE_URL,
     connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {},
