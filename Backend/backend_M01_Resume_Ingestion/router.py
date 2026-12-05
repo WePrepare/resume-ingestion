@@ -230,9 +230,14 @@ def resolve_labels(labels: list[str]) -> dict[str, str | None]:
         return {label: None for label in labels}
 
 
+#: About sixty pages: far past any resume, and a bound on the work one request
+#: can ask of the parser. Past it the request is refused (422) rather than read.
+RAW_TEXT_LIMIT = 200_000
+
+
 class ResumeIngestIn(BaseModel):
     candidate_id: uuid.UUID
-    raw_text: str
+    raw_text: str = Field(max_length=RAW_TEXT_LIMIT)
 
 
 #: Enough ontology to be useful with M04 down, and small enough that nobody

@@ -416,16 +416,24 @@ def segment(
 #  Contact block (FR-1.6 entity slice, FR-1.17 PII)
 # ---------------------------------------------------------------------------
 
-_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+#: Every quantifier here is BOUNDED, by the limits of the thing matched: a
+#: local part is at most 64 characters (RFC 5321), a domain label at most 63
+#: (RFC 1035), a TLD at most 24. Unbounded (`+`), a long run of letters with
+#: no "@" in it is rescanned from every start position, which is quadratic:
+#: one 100,000-character token in a pasted resume took 183 s and held the
+#: interpreter lock for all of it, so every other request to this module
+#: waited too (Deployment_Analysis clearance, 2026-12-05). Bounded, the same
+#: text takes milliseconds and every real address still matches.
+_EMAIL = re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,8}\.[A-Za-z]{2,24}")
 #: Indian mobile numbers with or without +91, and generic 10+ digit runs.
 _PHONE = re.compile(r"(?:\+?\d{1,3}[\s-]?)?(?:\(\d{2,4}\)[\s-]?)?\d{5}[\s-]?\d{5}|\+?\d{10,13}")
 #: Bare domains count. "github.com/priyash" is the most useful identifier on a
 #: student resume and it carries no scheme, so a pattern anchored on http://
 #: leaves the one link that matters unredacted.
 _LINK = re.compile(
-    r"(?:https?://|www\.)[^\s,;)\]]+"
-    r"|(?:[A-Za-z0-9-]+\.)+(?:com|org|net|io|dev|in|co|me|ai|app|edu|xyz)"
-    r"(?:/[^\s,;)\]]*)?",
+    r"(?:https?://|www\.)[^\s,;)\]]{1,2048}"
+    r"|(?:[A-Za-z0-9-]{1,63}\.){1,8}(?:com|org|net|io|dev|in|co|me|ai|app|edu|xyz)"
+    r"(?:/[^\s,;)\]]{0,2048})?",
     re.IGNORECASE,
 )
 
