@@ -66,7 +66,7 @@ langdetect==1.0.9
 lxml==6.1.2
 modelscope==1.39.1
 modelscope-hub==0.2.0
-multidict==6.7.1
+multidict==6.9.1
 networkx==3.6.1
 numpy==2.3.5
 opencv-contrib-python==4.10.0.84
@@ -115,7 +115,7 @@ typing-inspection==0.4.4
 typing_extensions==4.16.0
 tzdata==2026.3
 ujson==5.13.0
-urllib3==2.7.0
+urllib3==2.8.0
 uvicorn==0.52.3
 watchfiles==1.2.0
 wcwidth==0.8.2
