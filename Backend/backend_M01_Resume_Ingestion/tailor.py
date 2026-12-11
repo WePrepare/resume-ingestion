@@ -999,7 +999,7 @@ def render(
 
     sizes = [(round(float(width), 2), round(float(height), 2)) for _ in pages]
     if title:
-        document.set_metadata({"title": title, "creator": "MNEMOS Prep", "producer": "MNEMOS Prep"})
+        document.set_metadata({"title": title, "creator": "", "producer": ""})
     try:
         # Only the glyphs used: a whole embedded Times is ~350 KB per file.
         document.subset_fonts()
