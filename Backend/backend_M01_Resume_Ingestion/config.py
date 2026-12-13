@@ -84,10 +84,11 @@ BAND_VAGUE_MAX = 0.62
 
 #: Specificity components (§6.6). A bullet naming a technology AND a number is
 #: the shape that survives being asked about.
-SPECIFICITY_CONCEPT = 0.40
-SPECIFICITY_QUANTIFIER = 0.40
-SPECIFICITY_LENGTH = 0.20
-SPECIFICITY_MIN_WORDS = 8
+SPECIFICITY_CONCEPT = 0.30
+SPECIFICITY_QUANTIFIER = 0.25
+SPECIFICITY_SCOPE = 0.20
+SPECIFICITY_METHOD = 0.15
+SPECIFICITY_NON_GENERIC = 0.10
 
 #: Verifiability (§6.6). The floor is not zero: a bullet with nothing behind it
 #: can still be checked by asking the person who wrote it.
@@ -101,12 +102,11 @@ VERIFIABILITY_CONCEPT = 0.15
 OWNERSHIP_FIRST_PERSON = 0.90
 OWNERSHIP_VERB_LED = 0.70
 OWNERSHIP_TEAM = 0.50
+OWNERSHIP_TEAM_UNSPECIFIED = 0.30
 OWNERSHIP_PASSIVE = 0.45
 
-#: Recency decays 0.16/year from 1.0, floored at 0.20. No date at all is 0.5 —
-#: "we do not know when" is not the same claim as "this is old".
-RECENCY_DECAY_PER_YEAR = 0.16
-RECENCY_FLOOR = 0.20
+#: Recency's exponential time constant. No date has a separate unknown baseline.
+RECENCY_MONTHS = 24
 RECENCY_UNDATED = 0.50
 
 # ---------------------------------------------------------------------------

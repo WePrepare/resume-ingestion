@@ -56,6 +56,10 @@ class ObjectStore(Protocol):
 
     def get(self, key: str) -> str | None: ...
 
+    def put_bytes(self, key: str, data: bytes, *, metadata: dict[str, str]) -> None: ...
+
+    def get_bytes(self, key: str) -> bytes | None: ...
+
     def delete(self, key: str) -> bool: ...
 
 
@@ -99,14 +103,30 @@ class S3ObjectStore:
         return key
 
     def get(self, key: str) -> str | None:
+        data = self.get_bytes(key)
+        return data.decode("utf-8") if data is not None else None
+
+    def put_bytes(self, key: str, data: bytes, *, metadata: dict[str, str]) -> None:
+        try:
+            self._client.put_object(
+                Bucket=self._bucket, Key=key, Body=data, IfNoneMatch="*",
+                Metadata={"retention_class": RETENTION_CLASS, **metadata},
+                ContentType="application/pdf" if key.endswith(".pdf") else "application/octet-stream",
+            )
+        except Exception as exc:
+            if getattr(exc, "response", {}).get("ResponseMetadata", {}).get("HTTPStatusCode") != 412:
+                raise
+
+    def get_bytes(self, key: str) -> bytes | None:
         try:
             response = self._client.get_object(Bucket=self._bucket, Key=key)
+            with response["Body"] as body:
+                return body.read()
         except Exception as error:
             # A missing object is a degraded read, not a crash — the row still
             # carries the redacted text and every span.
             log.info("M01 object %s not readable: %s", key, error)
             return None
-        return response["Body"].read().decode("utf-8")
 
     def delete(self, key: str) -> bool:
         try:

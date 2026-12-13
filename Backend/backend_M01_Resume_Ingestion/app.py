@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlmodel import SQLModel, create_engine
 
+from backend_M01_Resume_Ingestion import retention
 from backend_M01_Resume_Ingestion.router import router
 from backend_M01_Resume_Ingestion.tailored_api import router as tailored_router
 
@@ -34,6 +35,7 @@ engine = create_engine(
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    retention.approved_days()
     SQLModel.metadata.create_all(engine)
     log.info("M01 database tables created.")
 

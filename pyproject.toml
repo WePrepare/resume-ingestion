@@ -29,12 +29,13 @@ dependencies = [
     "pdfplumber>=0.11",       # 6.2.4 — ruled tables as `key: value` lines
     "langdetect>=1.0.9",      # EC-1.6 — flag a resume we cannot read properly
     "cryptography>=42",       # FR-1.17 — the encrypted contact column
+    "httpx>=0.27",            # FR-1.7 — optional embedding service transport
 ]
 
 [project.optional-dependencies]
+object-store = ["boto3>=1.36"]
 dev = [
     "pytest>=8",
-    "httpx>=0.27",
     "ruff>=0.6",
 ]
 

@@ -208,6 +208,8 @@ def find_mentions(
             method, confidence = "unmapped", 0.0
         elif source == "m04":
             method, confidence = "alias_exact", config.MAPPING_CONFIDENCE["alias_exact"]
+        elif source in ("alias_fuzzy", "embedding"):
+            method, confidence = source, config.MAPPING_CONFIDENCE[source]
         else:
             # An id the offline table produced while M04 was unreachable. See
             # the note on `MappingMethod`: not `alias_exact`, because nothing

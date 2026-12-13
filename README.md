@@ -16,9 +16,8 @@ cd Frontend && npm install && cd ..
 start_resume.bat                              # API :8101 · web :5201
 ```
 
-No API key needed, and **no model is called anywhere in this module.** Every
-score, every probe and every flag is computed from the text by rule. That is a
-deliberate choice, not a gap — see [Why it is deterministic](#why-it-is-deterministic).
+The base pipeline needs no API key. Claim scores and flags are computed from
+the text by rule. See [Why it is deterministic](#why-it-is-deterministic).
 
 ---
 
@@ -69,10 +68,8 @@ and a 307 through a POST loses the body in enough HTTP clients to be worth two
 lines instead. They are the only two endpoints without their own frontend hook,
 and `tests/test_contract.py` is what keeps that list from growing.
 
-**All 20 of the spec's functional requirements are met**, and the §13 gates are
-tests rather than a document (`pytest -m gate`). What is left is one data task —
-real resumes for the golden set — and the inter-module wiring, both tracked in
-[M01_TODO.md](plan_in_depth/M01_TODO.md).
+The §13 release gates run with `pytest -m gate`. See
+[M01_TODO.md](plan_in_depth/M01_TODO.md) for progress and deployment dependencies.
 
 ---
 
@@ -311,3 +308,10 @@ it a scan is a **named error pointing at the paste path**, never a silent empty
 parse — which is the half of EC-1.2 that actually matters. `GET /v1/capabilities`
 reports what this deployment can read, and the upload screen asks before it
 renders a control.
+## Raw PDF retention and skill embeddings
+
+Set `M01_APPROVED_PDF_RETENTION_DAYS` only after the institution approves a fixed period measured from upload. Until then, the disclosure endpoint labels the proposed period as pending. With an approved policy, original PDF previews and original-photo fallback stop at expiry. The extracted text and claim evidence remain available.
+
+Run `python -m backend_M01_Resume_Ingestion.expire_pdfs` from `Backend` to preview eligible objects. Use `--apply` in a maintenance window with upload writers stopped. The job retains a shared object until every referencing resume has expired. For R2 or S3, install the `object-store` extra and use the existing `M01_OBJECT_STORE`, `M01_S3_BUCKET`, and `M01_S3_ENDPOINT` configuration. Use an object store that supports conditional writes.
+
+Set `M01_EMBEDDING_URL` to an OpenAI-compatible embeddings endpoint, `M01_EMBEDDING_MODEL` to the matching model, and `M01_EMBEDDING_API_KEY` if authentication is required. Only candidate skill labels and curated alias labels are sent. Exact and fuzzy matches still take precedence, and ambiguous semantic matches remain unmapped.

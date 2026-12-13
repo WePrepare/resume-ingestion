@@ -260,14 +260,14 @@ rather than from this file. `pytest` 305 passed · `pytest -m gate` 27 passed ·
 | ID | Requirement | State | Where |
 |---|---|---|---|
 | FR-1.1 | Accept PDF, DOCX, pasted text; named error otherwise | ✅ | `documents.py` |
-| FR-1.2 | Immutable raw storage keyed by SHA-256 | 🟡 | The uploaded FILE is now kept (`source_sha256`), not just the extracted text — that was the requirement being met against the wrong artifact. Still no bucket to point `objectstore.py` at, and no virus scan |
+| FR-1.2 | Immutable raw storage keyed by SHA-256 | 🟡 | Remote originals use create-only binary writes and digest-checked reads. An approved period gates reads and enables the expiry job. Verify against the deployed bucket and obtain the retention decision. |
 | FR-1.3 | Text layer with per-word bboxes and page numbers | ✅ | `documents.py` |
 | FR-1.4 | Multi-column detection + correct reading order | ✅ | `documents.detect_columns` |
 | FR-1.5 | Section segmentation with per-section confidence | ✅ | lexicon + typography (font size, bold) + caps + word count |
 | FR-1.6 | Entities: name, education, dates, institutions, roles | ✅ | `entities.py` |
-| FR-1.7 | Every skill mention → `concept_id` or `unmapped` | 🟡 | `normalise.py` — §6.4 steps 1, 2, **3**, 5; step 4 needs an embedding service |
+| FR-1.7 | Every skill mention → `concept_id` or `unmapped` | 🟡 | Embedding fallback is implemented after exact and fuzzy matching. It requires a configured provider and M04 confirmation. Verify on the deployed provider. |
 | FR-1.8 | Each bullet a `ResumeClaim` with a verbatim span | ✅ | `claims.extract_claims` |
-| FR-1.9 | Score specificity / verifiability / ownership / recency | 🟡 | `claims.score_claim` — all four axes; sub-terms simplified (no scope/method/genericness) |
+| FR-1.9 | Score specificity / verifiability / ownership / recency | ✅ | Specificity includes scope, method detail and deterministic cosine similarity to generic wording. Ownership distinguishes stated roles and recency decays by month. Existing risk bands and ordering remain. |
 | FR-1.10 | 1–3 escalating probe questions per claim | ✅ | `claims.probes_for` |
 | FR-1.11 | Confirmation UI: edit sections, bullets, skills, dates | ✅ | all four editable; claims deletable (EC-1.17) |
 | FR-1.12 | Corrections persisted and treated as ground truth | ✅ | `revisions.py` |
@@ -533,14 +533,10 @@ comment at the site.
 
 **Still open — each needs someone outside this repo:**
 
-- 🟡 Raw PDF retention period. **Mechanism built and now visible, decision open.**
-      `retention.py` carries the period, the rationale, and `decided: false`;
-      `GET /v1/resumes/{id}/disclosure` reports when an artifact expires and
-      that expiry is a tombstone rather than a silent delete. Since 2026-08-25
-      the `…/privacy` screen renders all of it, including the pending sign-off —
-      a student asking "how long do you keep my resume?" gets an answer that is
-      not "read the source". The ethics committee still has to choose the
-      number (§48).
+- 🟡 Raw PDF retention period. The institution must approve the period.
+      `M01_APPROVED_PDF_RETENTION_DAYS` activates the policy and the disclosure endpoint
+      reports it. The expiry job previews by default and preserves extracted text and
+      evidence when applied.
 - 🟡 Whether a placement officer can see an individual student's risky claims.
       **Mechanism built and now operable, decision open.**
       `ShareGrant` — a grant is to somebody named, it expires, and revoking
@@ -730,7 +726,7 @@ describes, and the difference is invisible from outside the code.
 | §6.3.3 LLM segmentation when heuristic confidence < 0.6 | ⬜ absent | A resume whose headings the lexicon misses gets no second opinion |
 | §6.5.3 LLM claim extraction, one call per section | ⬜ absent | `subject_concepts` are regex hits, not read comprehension; no paraphrase. **This is what would fix the quantifier gap below** |
 | §6.7 LLM probe ladder | ✅ **done** | — |
-| §6.4 step 4 embedding NN (cosine ≥ 0.86) | ⬜ absent | Needs a platform embedding service |
+| §6.4 step 4 embedding NN (cosine ≥ 0.86) | 🟡 configured integration | Live provider verification pending. Ambiguous neighbours and unconfirmed concept IDs remain unmapped. |
 
 - ✅ **The quantifier regex (fixed 2026-08-25).** `macro-F1: 0.897`, `AUC of
       0.81` and `72-hour` all extract now — a metric name makes a bare number a
