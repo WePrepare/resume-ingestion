@@ -7,6 +7,7 @@ from pathlib import Path
 
 from ai_core.modules_meta import ModuleStatus, module_status
 from ai_core.schema_repair import ensure_schema
+from ai_core.signed_identity import install_from_env
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlmodel import SQLModel, create_engine
@@ -35,6 +36,10 @@ engine = create_engine(
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    # With IDENTITY_SECRET set (the shell's), only the shell's signed X-Identity names
+    # a caller; X-Role and X-Candidate-Id no longer do (FINDINGS B2). A deployment sets
+    # AI_REQUIRE_SIGNED_IDENTITY=1 so a missing secret stops the boot, here, loudly.
+    install_from_env()
     retention.approved_days()
     SQLModel.metadata.create_all(engine)
     log.info("M01 database tables created.")
