@@ -48,6 +48,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
 
+from ai_core import service
 from ai_core.concepts import normalise_alias
 from ai_core.dependencies import DependencyRegistry, DependencyStatus
 from ai_core.guard import candidate_guard, require_candidate
@@ -1508,6 +1509,7 @@ def start_drill(
                 "X-Candidate-Id": str(resume.candidate_id),
             },
         )
+        request.add_unredirected_header(service.HEADER, service.secret())
         with urllib.request.urlopen(request, timeout=5.0) as response:
             body = json.loads(response.read())
     except urllib.error.HTTPError as exc:
