@@ -101,6 +101,7 @@ from .claims import (
 )
 from .documents import IntakeError
 from .entities import extract_entities
+from .erase import erase as erase_candidate_rows
 from .events import ResumeEvent, emit
 from .extract import drop_redundant, extract_surface_forms, scan_prose
 from .retention import Disclosure, ShareGrant
@@ -1987,6 +1988,20 @@ def delete_library_item(
     """Remove one item. It comes back only if a NEW upload contains it."""
     session.delete(_own_item(session, candidate_id, item_id))
     session.commit()
+
+
+@router.delete("/resumes/candidate/{candidate_id}", tags=["rights"])
+def erase_candidate(
+    candidate_id: uuid.UUID,
+    principal: Principal | None = Depends(enforce_access),
+    session: Session = Depends(get_db),
+) -> dict:
+    """Settings' "Delete everything", M01's part (2026-12-10): every resume, uploaded file,
+    contact, tailored copy, library item and correction held on this student. A file another
+    student also uploaded stays for them. The student or an admin only."""
+    require_candidate(principal, candidate_id)
+    removed = erase_candidate_rows(session, candidate_id)
+    return {"module": "M01", "candidate_id": str(candidate_id), "deleted": removed}
 
 
 @router.delete("/resumes/candidate/{candidate_id}/library", status_code=status.HTTP_204_NO_CONTENT)
