@@ -19,8 +19,10 @@ from __future__ import annotations
 import functools
 import io
 import uuid
+from datetime import UTC, datetime
 
 import pytest
+from backend_M01_Resume_Ingestion.models import Resume
 
 pymupdf = pytest.importorskip("pymupdf")
 
@@ -112,6 +114,21 @@ def test_pages_carry_their_size_in_points(client, m04_up):
     assert len(pages) == 1
     assert pages[0]["page"] == 1
     assert pages[0]["width"] > 0 and pages[0]["height"] > 0
+
+
+def test_expired_pdf_has_no_preview_but_keeps_parsed_resume(client, session, m04_up, monkeypatch):
+    m04_up()
+    monkeypatch.setenv("M01_APPROVED_PDF_RETENTION_DAYS", "30")
+    data = _upload(client)
+    rid = data["id"]
+    row = session.get(Resume, uuid.UUID(rid))
+    row.created_at = datetime(2020, 1, 1, tzinfo=UTC)
+    session.add(row)
+    session.commit()
+
+    assert client.get(f"/v1/resumes/{rid}/pages").json() == []
+    assert client.get(f"/v1/resumes/{rid}/pages/1").status_code == 404
+    assert client.get(f"/v1/resumes/{rid}").json()["claims"] == data["claims"]
 
 
 def test_a_pasted_resume_has_no_pages_rather_than_an_error(client, m04_up):

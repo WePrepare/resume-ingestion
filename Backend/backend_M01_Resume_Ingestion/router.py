@@ -48,6 +48,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
 
+from ai_core import service
 from ai_core.concepts import normalise_alias
 from ai_core.dependencies import DependencyRegistry, DependencyStatus
 from ai_core.guard import candidate_guard, require_candidate
@@ -100,6 +101,7 @@ from .claims import (
 )
 from .documents import IntakeError
 from .entities import extract_entities
+from .erase import erase as erase_candidate_rows
 from .events import ResumeEvent, emit
 from .extract import drop_redundant, extract_surface_forms, scan_prose
 from .retention import Disclosure, ShareGrant
@@ -360,7 +362,8 @@ def _ingest(
         # again IS that original: attach it rather than discard it, so that
         # re-uploading is how such a student gets the page view back. Only for
         # the same kind of file — a DOCX with the same text is not the PDF.
-        if source and not existing.source_sha256 and existing.mime == document.mime:
+        expired_pdf = existing.mime == "application/pdf" and retention.raw_pdf_expired(existing.created_at.date())
+        if source and not existing.source_sha256 and existing.mime == document.mime and not expired_pdf:
             suffix = "pdf" if document.mime == "application/pdf" else "docx"
             existing.source_sha256, existing.source_uri = store_source(
                 source, suffix=suffix, candidate_id=str(candidate_id)
@@ -464,11 +467,11 @@ def _ingest(
             confirmed = resolved.get(canonical) or resolve_labels([canonical]).get(canonical)
             if confirmed:
                 concepts_by_label[label] = str(confirmed)
-                concept_source[label] = "m04"
+                concept_source[label] = match.method if match.method in {"alias_fuzzy", "embedding"} else "m04"
                 canonical_of[label] = canonical
                 continue
 
-        guess = FALLBACK_RESOLUTIONS.get(normalise_alias(canonical or label))
+        guess = None if match.method == "embedding" else FALLBACK_RESOLUTIONS.get(normalise_alias(canonical or label))
         if guess:
             # Usable, and marked. M04 has not confirmed this id exists.
             concepts_by_label[label] = guess
@@ -477,7 +480,7 @@ def _ingest(
                 canonical_of[label] = canonical
         else:
             unresolved.append(label)
-            if canonical:
+            if canonical and match.method != "embedding":
                 # Unmapped, but not unrecognised: we know what the student
                 # meant, only not which concept it is. The read-back can show
                 # the canonical spelling and the ontology review queue gets one
@@ -928,7 +931,8 @@ def review_resume(resume_id: uuid.UUID, session: Session = Depends(get_db)) -> R
         claims=resume.claims,
         red_flags=resume.red_flags,
         skill_mentions=resume.skill_mentions,
-        has_original=bool(resume.source_sha256) and resume.mime == "application/pdf",
+        has_original=bool(resume.source_sha256) and resume.mime == "application/pdf"
+        and not retention.raw_pdf_expired(resume.created_at.date()),
         contact={
             "email": bool(contact and contact.emails),
             "phone": bool(contact and contact.phones),
@@ -1506,6 +1510,7 @@ def start_drill(
                 "X-Candidate-Id": str(resume.candidate_id),
             },
         )
+        request.add_unredirected_header(service.HEADER, service.secret())
         with urllib.request.urlopen(request, timeout=5.0) as response:
             body = json.loads(response.read())
     except urllib.error.HTTPError as exc:
@@ -1660,7 +1665,7 @@ def render_page(
         content=png,
         media_type="image/png",
         # Content-addressed: the same file and the same zoom is the same image.
-        headers={"Cache-Control": "private, max-age=3600"},
+        headers={"Cache-Control": "no-store"},
     )
 
 
@@ -1671,10 +1676,10 @@ def _source_document(resume: Resume) -> dict | None:
     offsets have to line up with the spans already stored — deriving them a
     second way is how an image and a highlight start disagreeing.
     """
-    if not resume.source_sha256 or resume.mime != "application/pdf":
+    if not resume.source_sha256 or resume.mime != "application/pdf" or retention.raw_pdf_expired(resume.created_at.date()):
         return None
     suffix = "pdf"
-    data = source_bytes(resume.source_sha256, suffix=suffix)
+    data = source_bytes(resume.source_sha256, suffix=suffix, uri=resume.source_uri)
     if data is None:
         return None
     try:
@@ -1784,6 +1789,13 @@ def delete_resume(resume_id: uuid.UUID, session: Session = Depends(get_db)):
     source_digest = resume.source_sha256
     source_suffix = "pdf" if resume.mime == "application/pdf" else "docx"
     candidate_id, was_active = resume.candidate_id, resume.is_active
+
+    if resume.source_uri.startswith("s3://"):
+        shared = session.exec(select(Resume.id).where(Resume.source_uri == resume.source_uri, Resume.id != resume.id)).first()
+        if shared is None:
+            remote = objectstore.from_env()
+            if remote is None or not remote.delete(resume.source_uri.removeprefix("s3://")):
+                raise HTTPException(503, "The original file could not be deleted. Try again shortly.")
 
     if resume.parse_status == "ready" or resume.confirmed:
         library.sync(session, resume)
@@ -1978,6 +1990,20 @@ def delete_library_item(
     session.commit()
 
 
+@router.delete("/resumes/candidate/{candidate_id}", tags=["rights"])
+def erase_candidate(
+    candidate_id: uuid.UUID,
+    principal: Principal | None = Depends(enforce_access),
+    session: Session = Depends(get_db),
+) -> dict:
+    """Settings' "Delete everything", M01's part (2026-12-10): every resume, uploaded file,
+    contact, tailored copy, library item and correction held on this student. A file another
+    student also uploaded stays for them. The student or an admin only."""
+    require_candidate(principal, candidate_id)
+    removed = erase_candidate_rows(session, candidate_id)
+    return {"module": "M01", "candidate_id": str(candidate_id), "deleted": removed}
+
+
 @router.delete("/resumes/candidate/{candidate_id}/library", status_code=status.HTTP_204_NO_CONTENT)
 def clear_library(candidate_id: uuid.UUID, session: Session = Depends(get_db)) -> None:
     """Remove every item — the library's own right to erasure, since deleting a
@@ -2064,16 +2090,18 @@ def disclosure(
     grants = session.exec(select(ShareGrant).where(ShareGrant.resume_id == resume_id)).all()
     level = retention.disclosure_for(list(grants), viewer=viewer, candidate_id=resume.candidate_id)
     created = resume.created_at.date()
+    policy = retention.retention_policy()
+    days = retention.approved_days()
     return {
         "resume_id": str(resume.id),
         "viewer": viewer,
         "disclosure": level.value,
         "may_see_individual_claims": level is not Disclosure.aggregate_only,
         "retention": {
-            **retention.retention_policy(),
+            **policy,
             "created_on": created.isoformat(),
-            "expires_on": retention.expires_on(created).isoformat(),
-            "expired": retention.is_expired(created),
+            "expires_on": retention.expires_on(created, days=days).isoformat(),
+            "expired": retention.raw_pdf_expired(created),
         },
     }
 

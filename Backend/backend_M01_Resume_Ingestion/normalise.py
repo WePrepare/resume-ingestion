@@ -34,12 +34,8 @@ Two further guards on top of the threshold:
 · **first letter** — a fuzzy hit that does not start the same way is almost
   always a coincidence at this threshold, and cheap to reject.
 
-── Step 4 is absent, and says so ──────────────────────────────────────────────
-
-Embedding nearest-neighbour needs a platform embedding service that does not
-exist. `mapping_method` is never `"embedding"`, so nothing downstream can
-mistake a fuzzy hit for a semantic one — the absence is reported, not papered
-over by loosening step 3 to cover for it.
+Step 4 uses the configured embedding service. A weak or ambiguous match,
+or an unavailable service, leaves the label unmapped.
 """
 
 from __future__ import annotations
@@ -49,7 +45,7 @@ import logging
 from pathlib import Path
 from typing import NamedTuple
 
-from backend_M01_Resume_Ingestion import config
+from backend_M01_Resume_Ingestion import config, embeddings
 
 log = logging.getLogger("uvicorn.error")
 
@@ -173,9 +169,14 @@ def resolve(label: str) -> Match:
         return UNMAPPED
 
     # Step 3 — fuzzy.
-    return _fuzzy(lookup, table)
+    fuzzy = _fuzzy(lookup, table)
+    if fuzzy.mapped:
+        return fuzzy
 
-    # Step 4 — embedding. Absent: see the module docstring.
+    canonical = embeddings.nearest(lookup, table)
+    if canonical:
+        return Match(canonical, "embedding", config.MAPPING_CONFIDENCE["embedding"])
+    return UNMAPPED
 
 
 # The parameter is `lookup`, not `key`: `key` is the module-level function

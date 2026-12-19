@@ -286,6 +286,7 @@ def test_the_drill_forwards_the_students_identity_to_m06(client, m04_up, monkeyp
 
     seen: dict = {}
     m04_urlopen = urllib.request.urlopen
+    monkeypatch.setenv("SERVICE_SECRET", "test-peer")
 
     def fake(request, timeout=None):
         url = request.full_url
@@ -307,6 +308,7 @@ def test_the_drill_forwards_the_students_identity_to_m06(client, m04_up, monkeyp
     assert seen["url"].endswith("/v1/drills")
     assert seen["headers"]["x-role"] == "student"
     assert seen["headers"]["x-candidate-id"] == data["candidate_id"]
+    assert seen["headers"]["x-service-secret"] == "test-peer"
     # And the claim itself still goes over, ladder and all.
     assert seen["body"]["claim_id"] == claim_id
     assert [p["depth"] for p in seen["body"]["probes"]] == [

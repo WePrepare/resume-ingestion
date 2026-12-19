@@ -153,7 +153,7 @@ export function SkillSet({ resume, listing }: { resume: Resume; listing?: SkillL
   if (rows.length === 0) {
     return (
       <Section label="Skills we found">
-        <div className="rounded-panel border border-dashed border-line-strong px-4 py-5">
+        <div className="rounded-panel border border-line px-4 py-5">
           <p className="text-sm font-medium text-ink">Nothing found</p>
           <p className="mt-1 max-w-xl text-sm text-ink-soft">
             Either the resume has no skills section the parser recognised, or the scan ran against

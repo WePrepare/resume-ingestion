@@ -19,16 +19,10 @@ with no share gate has decided "anyone".
 
 ── The stance each defaults to ────────────────────────────────────────────────
 
-The **safe** one, not the convenient one. Retention defaults to the proposed
-period and expiry is a TOMBSTONE, never a silent delete: `ai_core.evidence`
-distinguishes "deleted on purpose" from "never existed" precisely so a student's
-past scores do not rewrite themselves when a retention job runs. Disclosure
-defaults to aggregate-only, so a placement officer who has not been granted
-anything sees counts and no names.
-
-Neither is enforced by this module alone. There is no scheduler here and no
-auth; what is here is the decision function and the record, so the day either
-arrives the answer is one call.
+The proposed period is visible until an approved deployment policy is set.
+The approved duration governs reads and the opt-in expiry job. Deleting the
+original preserves the saved text and its evidence spans. Disclosure defaults
+to aggregate-only when a student has granted no individual access.
 """
 
 from __future__ import annotations
@@ -49,6 +43,21 @@ DEFAULT_RETENTION_DAYS = int(os.environ.get("M01_RETENTION_DAYS", 365 * 5))
 #: B.Tech plus one is the number above; this exists so the intent survives if
 #: somebody edits the constant.
 RETENTION_RATIONALE = "enrollment + 1 year (§15 decision 3, pending ethics sign-off)"
+
+
+def approved_days() -> int | None:
+    value = os.environ.get("M01_APPROVED_PDF_RETENTION_DAYS")
+    if value is None:
+        return None
+    days = int(value)
+    if not 1 <= days <= 36500:
+        raise ValueError("M01_APPROVED_PDF_RETENTION_DAYS must be between 1 and 36500")
+    return days
+
+
+def raw_pdf_expired(created: date, *, today: date | None = None) -> bool:
+    days = approved_days()
+    return days is not None and is_expired(created, today=today, days=days)
 
 
 class Disclosure(StrEnum):
@@ -138,10 +147,11 @@ def retention_policy() -> dict[str, object]:
     question a student is entitled to ask and a placement cell will be asked,
     and an answer that requires reading the source is not an answer.
     """
+    days = approved_days()
     return {
-        "retention_days": DEFAULT_RETENTION_DAYS,
-        "rationale": RETENTION_RATIONALE,
-        "decided": False,
+        "retention_days": days if days is not None else DEFAULT_RETENTION_DAYS,
+        "rationale": "Approved deployment policy measured from upload" if days is not None else RETENTION_RATIONALE,
+        "decided": days is not None,
         "deletable_on_request": True,
         "expiry_is_a_tombstone": True,
         "default_disclosure": Disclosure.aggregate_only.value,

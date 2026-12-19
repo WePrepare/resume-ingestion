@@ -11,7 +11,7 @@ dependencies = [
     "fastapi>=0.115",
     "sqlmodel>=0.0.22",
     "uvicorn[standard]>=0.30",
-    "ai-core @ git+https://github.com/WePrepare/Platform_Core@v0.12.0#subdirectory=python",
+    "ai-core @ git+https://github.com/WePrepare/Platform_Core@v0.46.1#subdirectory=python",
     # FR-1.1 / FR-1.3 / FR-1.4. Not optional: the spec requires PDF and DOCX,
     # and a deployment without them can only accept pasted text - which works,
     # and which `GET /v1/capabilities` would then have to report as the only
@@ -29,12 +29,13 @@ dependencies = [
     "pdfplumber>=0.11",       # 6.2.4 — ruled tables as `key: value` lines
     "langdetect>=1.0.9",      # EC-1.6 — flag a resume we cannot read properly
     "cryptography>=42",       # FR-1.17 — the encrypted contact column
+    "httpx>=0.27",            # FR-1.7 — optional embedding service transport
 ]
 
 [project.optional-dependencies]
+object-store = ["boto3>=1.36"]
 dev = [
     "pytest>=8",
-    "httpx>=0.27",
     "ruff>=0.6",
 ]
 

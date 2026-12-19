@@ -30,7 +30,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
-from backend_M01_Resume_Ingestion import documents, tailor
+from backend_M01_Resume_Ingestion import documents, retention, tailor
 from backend_M01_Resume_Ingestion.models import Resume
 from backend_M01_Resume_Ingestion.rewrite import TargetedRewrite, reword_for_requirement
 from backend_M01_Resume_Ingestion.router import _m04_url, _require, enforce_access, get_db
@@ -226,9 +226,9 @@ def _record(
 
 
 def _source_pdf(resume: Resume) -> bytes | None:
-    if not resume.source_sha256 or resume.mime != "application/pdf":
+    if not resume.source_sha256 or resume.mime != "application/pdf" or retention.raw_pdf_expired(resume.created_at.date()):
         return None
-    return source_bytes(resume.source_sha256, suffix="pdf")
+    return source_bytes(resume.source_sha256, suffix="pdf", uri=resume.source_uri)
 
 
 def _reveal(resume: Resume, blocks: list[dict]) -> dict[str, str]:
@@ -307,7 +307,7 @@ def _photo(
     """
     data = _profile_photo(str(row.candidate_id))
     available = "profile" if data else None
-    if data is None and resume is not None and resume.source_sha256:
+    if data is None and resume is not None and resume.source_sha256 and not retention.raw_pdf_expired(resume.created_at.date()):
         if resume.source_sha256 not in _ORIGINAL_PHOTOS:
             _ORIGINAL_PHOTOS[resume.source_sha256] = tailor.original_photo(_source_pdf(resume))
         data = _ORIGINAL_PHOTOS[resume.source_sha256]

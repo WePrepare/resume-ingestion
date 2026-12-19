@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import difflib
 import logging
+import math
 import re
 import uuid
 from datetime import UTC, date, datetime
@@ -651,6 +652,23 @@ _SUPERLATIVE = re.compile(
     re.IGNORECASE,
 )
 _YEAR = re.compile(r"\b(19|20)\d{2}\b")
+_SCOPE = re.compile(
+    r"\b(?:team of \d+|\d[\d,.]*\s*[kmb]?[- ]?(?:users?|records?|rows?|nodes?|requests?|samples?|"
+    r"members?|people|engineers?|days?|weeks?|months?|years?|hours?))\b",
+    re.IGNORECASE,
+)
+_METHOD = re.compile(
+    r"\b(?:using|by|via|with|through)\s+(?!a team\b)(?:[\w+#.-]+\s+){0,3}[\w+#.-]+",
+    re.IGNORECASE,
+)
+_TEAM_ROLE = re.compile(
+    r"\b(?:my role|my contribution|my responsibility|responsible for|in charge of|"
+    r"led|owned|implemented|designed|maintained)\b", re.IGNORECASE,
+)
+_GENERIC_WORDS = frozenset(
+    "worked helped assisted involved participated responsible various tasks project projects "
+    "excellent successful innovative solutions work hard best world class seamless".split()
+)
 
 
 def classify(text: str) -> ClaimType:
@@ -672,8 +690,16 @@ def _recency(text: str, today: date) -> float:
     years = [int(m.group(0)) for m in _YEAR.finditer(text)]
     if not years:
         return config.RECENCY_UNDATED
-    age = max(0, today.year - max(years))
-    return max(config.RECENCY_FLOOR, 1.0 - config.RECENCY_DECAY_PER_YEAR * age)
+    known_years = [year for year in years if year <= today.year]
+    if not known_years:
+        return config.RECENCY_UNDATED
+    dated = [dates.bounds(match, today)[1] for match in dates.RANGE.finditer(text)]
+    dated.extend(date(int(match["y"]), dates.month_index(match["m"]), 1) for match in dates.singles(text))
+    end = max((moment for moment in dated if moment <= today), default=None)
+    if end is None:
+        end = min(today, date(max(known_years), 12, 1))
+    months = (today.year - end.year) * 12 + today.month - end.month
+    return math.exp(-months / config.RECENCY_MONTHS)
 
 
 def prominence_of(
@@ -719,18 +745,15 @@ def score_claim(
     Each is a property of the sentence, computed from it, and each one can be
     pointed at in the text — which is what makes the band appealable.
     """
-    words = text.split()
-
-    # Specificity: named technology, hard numbers, and enough sentence to say
-    # something. A bullet with a concept AND a number is the strong shape.
-    specificity = 0.0
-    if concepts:
-        specificity += config.SPECIFICITY_CONCEPT
-    if quantifiers:
-        specificity += config.SPECIFICITY_QUANTIFIER
-    if len(words) >= config.SPECIFICITY_MIN_WORDS:
-        specificity += config.SPECIFICITY_LENGTH
-    specificity = min(1.0, specificity)
+    words = set(re.findall(r"[a-z]+", text.casefold()))
+    genericness = len(words & _GENERIC_WORDS) / math.sqrt(len(words) * len(_GENERIC_WORDS)) if words else 1.0
+    specificity = (
+        config.SPECIFICITY_CONCEPT * bool(concepts)
+        + config.SPECIFICITY_QUANTIFIER * bool(quantifiers)
+        + config.SPECIFICITY_SCOPE * bool(_SCOPE.search(text))
+        + config.SPECIFICITY_METHOD * bool(_METHOD.search(text))
+        + config.SPECIFICITY_NON_GENERIC * (1.0 - genericness)
+    )
 
     # Verifiability: is there anything behind it a person could check?
     verifiability = config.VERIFIABILITY_FLOOR
@@ -747,7 +770,7 @@ def score_claim(
     if _FIRST_PERSON.search(text):
         ownership = config.OWNERSHIP_FIRST_PERSON
     elif _TEAM_VOICE.search(text):
-        ownership = config.OWNERSHIP_TEAM
+        ownership = config.OWNERSHIP_TEAM if _TEAM_ROLE.search(text) else config.OWNERSHIP_TEAM_UNSPECIFIED
     else:
         # A bare verb-led bullet ("Built a route planner") is the resume
         # convention and reads as first person, so it is not punished to the

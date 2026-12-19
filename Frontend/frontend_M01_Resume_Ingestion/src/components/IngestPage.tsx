@@ -107,9 +107,9 @@ export function IngestPage() {
       <Section label="Your resumes">
         {existing.isLoading && <SkeletonRows rows={2} />}
         {existing.data && existing.data.length === 0 && (
-          <Panel tone="sunken" className="px-4 py-3">
-            <p className="text-sm text-ink-soft">Nothing yet — add your resume above.</p>
-          </Panel>
+          // A hairline row, as on the website (2026-12-10). In a sunken panel's 20 px corners this one line
+          // read as a button or a field.
+          <p className="border-y border-line py-3 text-sm text-ink-soft">Nothing yet — add your resume above.</p>
         )}
         {existing.data && existing.data.length > 0 && (
           <ResumeList

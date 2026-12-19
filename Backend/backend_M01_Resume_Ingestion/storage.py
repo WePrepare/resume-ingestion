@@ -231,7 +231,7 @@ def put_bytes(
     if remote is not None and candidate_id:
         key = object_key(candidate_id, digest, suffix)
         try:
-            remote.put(key, data, metadata={"candidate_id": candidate_id, "sha256": digest})
+            remote.put_bytes(key, data, metadata={"candidate_id": candidate_id, "sha256": digest})
             return digest, f"s3://{key}"
         except Exception as error:
             log.error("M01 object store write failed (%s); falling back to the local tree", error)
@@ -248,27 +248,31 @@ def put_bytes(
     return digest, path.resolve().as_uri()
 
 
-def get_bytes(digest: str, *, suffix: str = "bin", root: Path | None = None) -> bytes | None:
+def get_bytes(digest: str, *, suffix: str = "bin", root: Path | None = None, uri: str = "") -> bytes | None:
     """The uploaded file, or None. Never raises for a missing blob.
 
     A missing source is a degraded read and not a crash: the row still carries
     the redacted text and every span, so the text highlight still works and the
     page view is the only thing that cannot be offered.
     """
+    if uri.startswith("s3://"):
+        remote = objectstore.from_env()
+        data = remote.get_bytes(uri.removeprefix("s3://")) if remote else None
+        return data if data is not None and digest_bytes(data) == digest else None
     path = _path_for(digest, root or BLOB_ROOT).with_suffix(f".{suffix}")
     if not path.exists():
         return None
     return path.read_bytes()
 
 
-def remove_bytes(digest: str, *, suffix: str = "bin", root: Path | None = None) -> bool:
+def remove_bytes(digest: str, *, suffix: str = "bin", root: Path | None = None, missing_ok: bool = False) -> bool:
     """Delete the stored file. Returns whether there was one. Never raises."""
     path = _path_for(digest, root or BLOB_ROOT).with_suffix(f".{suffix}")
     try:
         path.unlink()
         return True
     except FileNotFoundError:
-        return False
+        return missing_ok
     except OSError as error:  # pragma: no cover - a locked file is not a crash
         log.error("M01 could not remove source file %s: %s", digest[:12], error)
         return False
