@@ -100,7 +100,9 @@ _DELIMITERS = re.compile(r"[,;|•·]|\.\s+")
 #: label that reaches the resolver is the thing being claimed.
 _LEADING_NOISE = re.compile(
     r"^(?:and|or|either|both|any\s+of|one\s+of|at\s+least|with|in|using|strong|"
-    r"solid|good|excellent|deep|basic|advanced|"
+    r"solid|good|excellent|basic|advanced|"
+    # "deep knowledge of Python" is a run-up; "Deep Learning" is the skill. Bare, "deep" cut it down to "Learning".
+    r"deep(?=\s+(?:knowledge|understanding|expertise|experience|grasp|familiarity))|"
     r"working|solid\s+grasp\s+of|hands[-\s]?on|proficiency\s+(?:in|with)|"
     r"proficient\s+(?:in|with)|experience\s+(?:with|in|of)|familiarity\s+with|"
     r"knowledge\s+of|understanding\s+of|exposure\s+to|expertise\s+in|"
@@ -190,9 +192,20 @@ def prose_safe_alias(alias: str) -> bool:
     return normalised not in _COMMON_ENGLISH
 
 
+_BRACKETED = re.compile(r"^[\[(]\s*([^\[\]()]+?)\s*[\])]$")
+
+#: Function words that a split can leave on their own ("at" from "at least", "to" from "up to").
+_STOP_WORDS = frozenset("a an at by for from in into of on or the to with as is are be".split())
+
+#: A figure from a bullet ("98.4% precision)"), not a name.
+_PERCENT = re.compile(r"\d\s*%")
+
+
 def _clean(fragment: str) -> str:
     """One raw list item to the label a resolver should be asked about."""
     text = _PUNCT_EDGES.sub("", fragment)
+    # "[GitHub]" is a link label on the contact line, not a skill in brackets.
+    text = _BRACKETED.sub(r"\1", text)
     # Repeat: "strong hands-on experience with Python" peels one layer per pass.
     for pattern in (_LEADING_NOISE, _TRAILING_NOISE):
         while True:
@@ -208,7 +221,12 @@ def _acceptable(label: str) -> bool:
         return False
     if _ELIGIBILITY.search(label):
         return False
+    # A measurement, or half of a parenthesis: a fragment of a sentence, not a skill.
+    if _PERCENT.search(label) or label.count("(") != label.count(")"):
+        return False
     words = label.split()
+    if len(words) == 1 and words[0].lower() in _STOP_WORDS:
+        return False
     if not words or len(words) > MAX_WORDS:
         return False
     # A fragment with no letters at all is a date, a percentage or a phone
@@ -295,6 +313,9 @@ def _list_lines(text: str) -> list[str]:
     return out
 
 
+#: How sure the heading lookup must be that a line is another section's title before the skills list stops there.
+_HEADING_ENDS_LIST = 0.6
+
 #: "Frameworks & Tools: React, Git". A short label, a colon, then the items.
 #: No dot in the label, so "e.g.:" and "Node.js: Express" are left alone.
 _CATEGORY_LABEL = re.compile(
@@ -318,7 +339,15 @@ def _ends_list(line: str) -> bool:
     as one more skill.
     """
     found = headings.lookup(line)
-    return found is not None and found[1] >= 0.85 and found[0] != "skills"
+    # 0.6 is what a heading with an ampersand scores ("ACHIEVEMENTS & CERTIFICATIONS"). Held to 0.85 it did not end
+    # the list, and everything under it was read as skills: "Presented DRISHTI at ICTIS 2026" became a chip
+    # (20 Dec live run, row 8). No skill is named like a section.
+    #
+    # The lookup is fuzzy, and a plain list ("CI/CD, TCP/IP, Node.js") scores 0.6 as a "summary" heading. A line
+    # that is delimited into items is a list, never a title, so only the lower score is held to that.
+    if found is None or found[0] == "skills":
+        return False
+    return found[1] >= 0.85 or (found[1] >= _HEADING_ENDS_LIST and not _DELIMITERS.search(line))
 
 
 def extract_surface_forms(text: str) -> list[str]:
