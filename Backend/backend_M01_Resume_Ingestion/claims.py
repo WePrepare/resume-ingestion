@@ -404,7 +404,7 @@ def segment(
 
     # Anything before the first heading is the header block: name and contact.
     if marks[0][0] > 0:
-        sections.append(_make("contact", 0, marks[0][0], 0.5))
+        sections.append(_make("contact", 0, marks[0][0], _contact_confidence(text[: marks[0][0]])))
 
     for index, (start, kind, confidence) in enumerate(marks):
         end = marks[index + 1][0] if index + 1 < len(marks) else len(text)
@@ -437,6 +437,21 @@ _LINK = re.compile(
     r"(?:/[^\s,;)\]]{0,2048})?",
     re.IGNORECASE,
 )
+
+
+def _contact_confidence(block: str) -> float:
+    """How sure the header block is a contact block. It has no heading to say so, so it starts at 0.5, and
+    that is all it was: "Contact: 50% confident" on a header with an email and a phone in it (20 Dec live
+    run, row 8). What it holds is the evidence: an email address is nearly proof, a phone number and a link
+    add to it."""
+    confidence = 0.5
+    if _EMAIL.search(block):
+        confidence += 0.3
+    if _PHONE.search(block):
+        confidence += 0.1
+    if _LINK.search(block):
+        confidence += 0.05
+    return round(min(confidence, 0.95), 2)
 
 
 def extract_contact(text: str) -> ContactBlock:

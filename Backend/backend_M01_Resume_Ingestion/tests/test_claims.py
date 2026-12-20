@@ -376,3 +376,32 @@ def test_an_unreadable_number_costs_the_claim_a_whole_risk_band():
     assert with_number["specificity"] > blind["specificity"]
     assert with_number["verifiability"] > blind["verifiability"]
     assert band(with_number["risk_score"]) != band(blind["risk_score"])
+
+
+# ---------------------------------------------------------------------------
+#  Row 8 (20 Dec live run): a header that holds an email was "50% confident"
+# ---------------------------------------------------------------------------
+
+
+def _contact_confidence_of(text: str) -> float:
+    from backend_M01_Resume_Ingestion import claims
+
+    sections = claims.segment(text, uuid.uuid4())
+    return next(s.confidence for s in sections if s.kind == "contact")
+
+
+def test_a_header_with_an_email_and_a_phone_is_a_confident_contact_block():
+    header = (
+        "PRIYA SHARMA\npriya.sharma@example.com | +91 98765 43210 | github.com/priyash\n\n"
+        "EDUCATION\nB.Tech\n"
+    )
+    assert _contact_confidence_of(header) >= 0.9
+
+
+def test_a_header_with_only_a_name_stays_unsure():
+    assert _contact_confidence_of("PRIYA SHARMA\nFinal-year student\n\nEDUCATION\nB.Tech\n") == 0.5
+
+
+def test_an_email_alone_is_enough_to_be_fairly_sure():
+    confidence = _contact_confidence_of("Priya\npriya@example.com\n\nEDUCATION\nB.Tech\n")
+    assert 0.5 < confidence < 0.9
