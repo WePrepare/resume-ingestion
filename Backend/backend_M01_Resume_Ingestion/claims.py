@@ -306,6 +306,14 @@ def _heading_kind(line: str) -> tuple[SectionKind, float] | None:
     return None
 
 
+def _standalone_heading_at(text: str, offset: int) -> bool:
+    """Does the line starting at `offset` stand alone as a lexicon heading?"""
+    end = text.find("\n", offset)
+    line = text[offset : end if end != -1 else len(text)]
+    found = _heading_kind(line)
+    return found is not None and bool(_HEADING_LINE.match(line))
+
+
 def _is_typographic_heading(
     line: str,
     style: Any,
@@ -376,11 +384,28 @@ def segment(
 
     lines = text.splitlines(keepends=True)
     marks: list[tuple[int, SectionKind, float]] = []
+    # How this document sets its real headings: the smallest size among lines
+    # the lexicon recognised on their own. A bold line set smaller than every
+    # real heading is an entry's title inside a section, not a new section.
+    heading_sizes = [
+        style.size
+        for offset_at, style in styles.items()
+        if style is not None and style.looks_like_a_heading
+        and _standalone_heading_at(text, offset_at)
+    ]
+    smallest_heading = min(heading_sizes) if heading_sizes else None
     offset = 0
     for index, line in enumerate(lines):
         found = _heading_kind(line)
         if found:
             kind, confidence = found
+            # A `Label: value` line naming the kind of the section it sits in
+            # ("Languages: Python, Java" under SKILLS) is a line of that
+            # section, not a new one: each started its own Skills section
+            # (21 Dec live run, row 48).
+            if marks and marks[-1][1] == kind and _INLINE_HEADING_LINE.match(line) and not _HEADING_LINE.match(line):
+                offset += len(line)
+                continue
             # §6.3 scores a candidate heading on seven signals, of which the
             # lexicon is one. When the document carries type, a line SET like a
             # heading corroborates the lexicon hit and raises the confidence.
@@ -388,12 +413,19 @@ def segment(
             if style is not None and style.looks_like_a_heading:
                 confidence = min(0.98, confidence + 0.1)
             marks.append((offset, kind, confidence))
-        elif _is_typographic_heading(line, styles.get(offset), lines, index):
+        elif _is_typographic_heading(line, styles.get(offset), lines, index) and not (
+            smallest_heading is not None
+            and styles[offset].size < smallest_heading - 0.25
+        ):
             # The other half, and the reason the typographic tier is worth
             # having at all: a heading the lexicon has never seen is invisible
             # to a lexicon-only matcher however obviously it is set, and every
             # resume template invents one. `unknown` rather than a guessed kind
             # — we can see it is a heading and we cannot see what of.
+            #
+            # Unless it is set smaller than this document's own headings: a
+            # bold project title of four words split PROJECTS in two, while
+            # longer titles did not (21 Dec live run, row 48).
             marks.append((offset, "unknown", 0.55))
         offset += len(line)
 

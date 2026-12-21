@@ -186,6 +186,12 @@ export function ResumeWorkspace({
   );
 
   return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* The three views' tabs sit full width above the panes, as on Review &
+          fix: inside the middle pane they moved between tabs (21 Dec, row 50). */}
+      <div className="shrink-0 px-5 pt-4 md:px-8">
+        <ResumeTabs resumeId={resume.id} active="ask" />
+      </div>
     <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
       {/* ── rail ─────────────────────────────────────────────────────────── */}
       <aside
@@ -213,8 +219,7 @@ export function ResumeWorkspace({
 
       {/* ── the claims ───────────────────────────────────────────────────── */}
       <div className="min-w-0 flex-1 overflow-y-auto px-5 py-6 md:px-8">
-        <ResumeTabs resumeId={resume.id} active="ask" />
-        <header className="mt-6 mb-6">
+        <header className="mb-6">
           <h2 className="text-title font-semibold text-ink">
             Your resume, as an interviewer sees it
           </h2>
@@ -247,7 +252,7 @@ export function ResumeWorkspace({
                   lines here that are hardest to defend, so the interview is
                   the practice this screen is diagnosing. */}
               <Link
-                to="/mock"
+                to="/mock?track=resume"
                 className="text-sm font-medium text-brand hover:text-brand-hover"
               >
                 Practise defending it &rarr;
@@ -350,6 +355,7 @@ export function ResumeWorkspace({
       >
         {document}
       </aside>
+    </div>
     </div>
   );
 }

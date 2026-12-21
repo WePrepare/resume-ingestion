@@ -31,6 +31,7 @@ import { Link, useParams } from "react-router-dom";
 import { useResume } from "../api";
 import { useCandidateId } from "./candidate-hook";
 import { m02Href } from "../links";
+import { ResumeTabs } from "./ResumeTabs";
 import { Empty, Panel, Section, SkeletonRows } from "../ui/primitives";
 
 export function TargetJobPage() {
@@ -73,6 +74,13 @@ export function TargetJobPage() {
 
   return (
     <div className="mx-auto w-full max-w-3xl px-5 py-8 md:px-8">
+      {/* The tabs were missing here, so the other two views were reachable
+          only with Back (21 Dec live run, row 50). */}
+      {resumeId && (
+        <div className="mb-6">
+          <ResumeTabs resumeId={resumeId} active="job" />
+        </div>
+      )}
       <header className="mb-8">
         <p className="rule-label">Resume read</p>
         <h1 className="mt-0.5 text-display font-semibold text-ink">

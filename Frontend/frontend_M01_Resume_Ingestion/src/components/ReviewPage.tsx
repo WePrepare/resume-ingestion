@@ -390,7 +390,8 @@ function Rail({
           selected === check.id ? "bg-brand-soft text-ink" : "text-ink-soft hover:bg-surface-sunken hover:text-ink"
         }`}
       >
-        <span className="min-w-0 flex-1 truncate">{check.title}</span>
+        {/* Whole names, wrapped: "Lines you'd struggle to …" (21 Dec, row 50). */}
+        <span className="min-w-0 flex-1 leading-snug">{check.title}</span>
         {count > 0 ? (
           <span className="rounded-full bg-reported-soft px-2 py-0.5 text-xs font-semibold text-ink" data-numeric>
             {count}
@@ -477,7 +478,9 @@ function Rail({
             </Link>
           </li>
           <li>
-            <Link to="/mock" className="block rounded-lg px-2.5 py-2 text-ink-soft hover:bg-surface-sunken hover:text-ink">
+            {/* Straight to the resume interview: plain /mock opened on
+                "General practice" (21 Dec live run, row 127). */}
+            <Link to="/mock?track=resume" className="block rounded-lg px-2.5 py-2 text-ink-soft hover:bg-surface-sunken hover:text-ink">
               Practise an interview on it
             </Link>
           </li>

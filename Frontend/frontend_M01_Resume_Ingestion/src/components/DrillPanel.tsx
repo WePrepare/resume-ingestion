@@ -24,7 +24,7 @@
  * do teaches them it is unfinished, which is true and recoverable.
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useStartDrill } from "../api";
 import { Btn, Panel, SkeletonRows } from "../ui/primitives";
@@ -57,17 +57,26 @@ export function DrillPanel({
   // run was a POST: two drill sessions, one of them left `planned` for good,
   // which the mock page then offered as "your interview in progress" with no
   // way to clear it (2026-11-06).
-  const { mutate } = drill;
+  //
+  // The answer is read from the PROMISE, not from the mutation's state: under
+  // StrictMode the observer is detached from a mutation started in an effect,
+  // so the session was created in M06 and this panel still showed its skeleton
+  // for good (21 Dec live run, row 125).
+  const { mutateAsync } = drill;
   const sent = useRef<string | null>(null);
+  const [handoff, setHandoff] = useState<DrillHandoff | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (sent.current === claimId) return;
     sent.current = claimId;
-    mutate(claimId);
-  }, [mutate, claimId]);
+    setHandoff(null);
+    setFailed(false);
+    mutateAsync(claimId).then(setHandoff, () => setFailed(true));
+  }, [mutateAsync, claimId]);
 
-  if (drill.isPending || drill.isIdle) return <SkeletonRows rows={3} />;
+  if (!handoff && !failed) return <SkeletonRows rows={3} />;
 
-  if (drill.isError || !drill.data) {
+  if (failed || !handoff) {
     return (
       <Panel tone="sunken" className="px-4 py-3">
         <p className="text-sm text-ink-soft">
@@ -83,7 +92,7 @@ export function DrillPanel({
     );
   }
 
-  return <Handoff handoff={drill.data} onClose={onClose} />;
+  return <Handoff handoff={handoff} onClose={onClose} />;
 }
 
 function Handoff({ handoff, onClose }: { handoff: DrillHandoff; onClose: () => void }) {
