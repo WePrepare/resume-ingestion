@@ -18,7 +18,7 @@
  * The contact line is masked on screen (FR-1.17) and so is locked: it prints
  * in the student's own download, and can be hidden or moved, never retyped.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
 import { Icon } from "@ai/core";
 
@@ -280,18 +280,22 @@ function Line({
               <span className="ml-2 text-xs font-normal whitespace-nowrap text-ink-faint">{block.aside}</span>
             )}
             {annotations?.map((annotation) => (
+              // The space is text, so the line reads "SQL DBMS", not
+              // "SQLDBMS", when it is copied or read aloud (21 Dec run, #55).
+              <Fragment key={annotation.key}>
+              {" "}
               <button
-                key={annotation.key}
                 type="button"
                 title={annotation.title}
                 onClick={(event) => {
                   event.stopPropagation();
                   onAnnotation?.(block.id, annotation);
                 }}
-                className={`ml-1.5 inline-flex translate-y-[-1px] items-center rounded-full border px-1.5 py-px align-middle text-[0.6875rem] leading-4 font-medium hover:brightness-95 ${TONE[annotation.tone]}`}
+                className={`ml-0.5 inline-flex translate-y-[-1px] items-center rounded-full border px-1.5 py-px align-middle text-[0.6875rem] leading-4 font-medium hover:brightness-95 ${TONE[annotation.tone]}`}
               >
                 {annotation.label}
               </button>
+              </Fragment>
             ))}
           </p>
           <div
