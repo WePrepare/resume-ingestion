@@ -410,7 +410,6 @@ def scan_prose(text: str, concepts: list[dict[str, Any]]) -> set[str]:
     part that invented requirements out of adjectives.
     """
     found: set[str] = set()
-    haystack = text.lower()
 
     for concept in concepts:
         name = concept.get("name") or ""
@@ -418,11 +417,36 @@ def scan_prose(text: str, concepts: list[dict[str, Any]]) -> set[str]:
         for candidate in candidates:
             if not candidate or not prose_safe_alias(candidate):
                 continue
-            if re.search(rf"\b{re.escape(candidate.lower())}\b", haystack):
+            if any(_names_it(text, hit) for hit in _whole_word_hits(text, candidate)):
                 found.add(name)
                 break
 
     return found
+
+
+def _whole_word_hits(text: str, candidate: str) -> list[re.Match[str]]:
+    return list(re.finditer(rf"\b{re.escape(candidate)}\b", text, flags=re.IGNORECASE))
+
+
+def _names_it(text: str, hit: re.Match[str]) -> bool:
+    """Is this occurrence the concept, or an ordinary word that shares its name?
+
+    "cut average queue time from 12 to 4 minutes" made Queues a skill, and the
+    tailoring then told the student to write "Data Structures" in place of
+    "queue" (21 Dec live run, rows 49 and 53). A one-word match written in
+    lower case and followed straight away by another content word is that
+    word's modifier ("queue time", "stack trace"), not the thing itself. Read
+    from the sentence, not from a list of words: "Redis caching for the menu"
+    and "used a queue to" still count, and so does a name the student
+    capitalised ("Docker containers").
+    """
+    word = hit.group(0)
+    if " " in word.strip() or any(character.isupper() for character in word):
+        return True
+    following = re.match(r"\s+([A-Za-z][\w+#.-]*)", text[hit.end() :])
+    if following is None:
+        return True
+    return following.group(1).lower() in _STOP_WORDS
 
 
 def _contains_phrase(haystack: str, needle: str) -> bool:
