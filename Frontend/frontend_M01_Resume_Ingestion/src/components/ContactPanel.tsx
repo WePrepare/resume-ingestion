@@ -55,7 +55,7 @@ export function ContactPanel({ resume }: { resume: Resume }) {
             <p className="text-sm text-ink-soft">
               Your email, phone number and links are stored apart from the rest of the resume and
               are masked everywhere else on this site &mdash; including in the document panel,
-              where they show as &block;.
+              where they show as {"\u2588"}.
             </p>
             <p className="mt-2 text-xs text-ink-faint">
               Showing them is a separate request that is recorded against this resume, so it stays
