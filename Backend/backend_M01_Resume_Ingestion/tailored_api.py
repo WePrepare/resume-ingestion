@@ -23,6 +23,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
+from ai_core import service
 from ai_core.identity import principal_from_headers
 from ai_core.models import USER_AGENT
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -265,8 +266,10 @@ def _profile_photo(candidate_id: str) -> bytes | None:
     """The picture the student set in Settings, from M04 — or None.
 
     Identity is forwarded, as M02 forwards it here: M04 decides whether this
-    student's picture may be read, and M01 never holds a key that could read
-    anyone else's.
+    student's picture may be read. The platform's secret goes beside it, on the
+    first request only: with signed identity on, M04 believes the name because a
+    module sent it (2026-12-25: without it every photo was refused, and copies
+    printed none).
     """
     cached = _PROFILE_PHOTOS.get(candidate_id)
     if cached is not None and time.monotonic() - cached[0] < _PROFILE_TTL:
@@ -282,6 +285,7 @@ def _profile_photo(candidate_id: str) -> bytes | None:
     etag: str | None = None
     try:
         request = urllib.request.Request(url, headers=headers)
+        request.add_unredirected_header(service.HEADER, service.secret())
         with urllib.request.urlopen(request, timeout=2.0) as response:
             body = response.read()
             if body[:3] == b"\xff\xd8\xff" or body[:8] == b"\x89PNG\r\n\x1a\n":

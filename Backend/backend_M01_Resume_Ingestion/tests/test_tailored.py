@@ -496,3 +496,38 @@ def test_no_picture_anywhere_means_no_photo_and_says_so(client, m04_up):
     resume = _ingest(client)
     copy = _copy(client, resume["id"])
     assert copy["photo"] == {"available": None, "enabled": True, "digest": None}
+
+
+def test_the_photo_is_asked_for_as_m04_accepts_it(monkeypatch):
+    """With signed identity on, M04 believes the student named here only beside the platform's
+    secret. Without it every photo was refused, and copies printed none (2026-12-25)."""
+    from ai_core import signed_identity
+    from ai_core.identity import may_see
+
+    from backend_M01_Resume_Ingestion import tailored_api
+
+    monkeypatch.setenv("SERVICE_SECRET", "m01-test-secret")
+    monkeypatch.setattr(tailored_api, "_m04_url", lambda path: f"http://m04.test{path}")
+    tailored_api._PROFILE_PHOTOS.clear()
+    student = str(uuid.uuid4())
+    resolve = signed_identity.make_resolver("s" * 32)
+
+    class Answer:
+        headers = {"ETag": "1"}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def read(self):
+            return _picture()
+
+    def m04(request, timeout):
+        if not may_see(resolve(dict(request.header_items())), student):
+            raise tailored_api.urllib.error.HTTPError(request.full_url, 403, "refused", {}, None)
+        return Answer()
+
+    monkeypatch.setattr(tailored_api.urllib.request, "urlopen", m04)
+    assert tailored_api._profile_photo(student) == _picture()
