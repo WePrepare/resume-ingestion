@@ -52,6 +52,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
+from ai_core import student_keys
 from ai_core.models import USER_AGENT, Route, resolve
 
 log = logging.getLogger("uvicorn.error")
@@ -127,6 +128,10 @@ class KeyRing:
 
     def __len__(self) -> int:
         return len(self._keys)
+
+    @property
+    def keys(self) -> list[str]:
+        return list(self._keys)
 
     def next(self) -> str | None:
         if self._cycle is None:
@@ -239,15 +244,19 @@ class OpenAICompatLLM:
 
     def _ring(self, route: Route) -> KeyRing:
         assert route.provider is not None
+        if len(route.keys) == 1:
+            # A student's own key, or the only one there is. Nothing is remembered: two
+            # students' lists are both one key long.
+            return KeyRing(route.keys)
         name = route.provider.name
         ring = self.rings.get(name)
-        if ring is None or len(ring) != len(route.keys):
+        if ring is None or ring.keys != list(route.keys):
             ring = KeyRing(route.keys)
             self.rings[name] = ring
         return ring
 
     def _send(
-        self, request: urllib.request.Request, route: Route
+        self, request: urllib.request.Request, route: Route, key: str
     ) -> tuple[dict[str, Any] | None, str | None]:
         """One call, with one retry for the failures that are worth retrying.
 
@@ -272,6 +281,8 @@ class OpenAICompatLLM:
                 detail = exc.read().decode("utf-8", "replace")[:200]
                 last = f"HTTP {exc.code}: {detail}"
                 retryable = exc.code == 429 or exc.code >= 500
+                if student_keys.note_refusal(exc.code, detail, key) is not None:
+                    break  # their day is used up or their key is not valid: Settings tells them
             except TimeoutError as exc:
                 last = f"timeout after {TIMEOUT}s: {exc}"
                 retryable = True
@@ -285,6 +296,7 @@ class OpenAICompatLLM:
             # Next key, and a short pause. A 429 is normally this key's minute.
             following = self._ring(route).next()
             if following:
+                key = following
                 request.add_header("Authorization", f"Bearer {following}")
             time.sleep(RETRY_BACKOFF)
             log.info("M01 retrying %s after: %s", route.model, last)
@@ -334,7 +346,7 @@ class OpenAICompatLLM:
         )
 
         started = time.perf_counter()
-        payload, failure = self._send(request, route)
+        payload, failure = self._send(request, route, key)
         if payload is None:
             return LLMResult(ok=False, reason=failure or "no response", model=route.model)
 
@@ -395,7 +407,9 @@ def get_llm(*, refresh: bool = False) -> LLM:
 
         load_keys()
         usable = [tier for tier, _ in _JOBS.values() if resolve(tier)]  # type: ignore[arg-type]
-        if not usable:
+        if not usable and not student_keys.required():
+            # With students' own keys the client still has to exist: this one is kept for
+            # everybody, and each student's calls decide for themselves.
             reason = resolve("generation").unusable or "no model configured"
             log.info("M01 language model off: %s", reason)
             _llm = NullLLM(reason=reason)
