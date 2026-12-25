@@ -73,5 +73,7 @@
   BACKEND_PORT      Override the reserved port from PORTS.txt.
                     default: 8101
 
-  M01_RETENTION_DAYS  §15 decision 3's period, pending the ethics sign-off.
-                      default: 1825 (enrollment + 1 year)
+  M01_APPROVED_PDF_RETENTION_DAYS
+                    Drop the original PDF this many days after its upload, sooner
+                    than the resume itself. default: not set, kept with the resume.
+                    (A resume unused for 12 months is always deleted, after reminders.)

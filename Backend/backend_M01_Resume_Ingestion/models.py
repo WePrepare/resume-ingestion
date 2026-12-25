@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import JSON, Column
 from sqlmodel import Field, SQLModel
@@ -221,10 +221,14 @@ class ResumeOut(SQLModel):
     confirmed: bool
     parse_ms: int
     created_at: datetime
+    #: Set only while the student is being reminded that it is unused (`unused.py`): the day it
+    #: is deleted if they still haven't opened it.
+    delete_on: date | None = None
 
     @classmethod
-    def of(cls, resume: Resume) -> "ResumeOut":
-        return cls(**{name: getattr(resume, name) for name in cls.model_fields})
+    def of(cls, resume: Resume, *, delete_on: date | None = None) -> "ResumeOut":
+        held = {name: getattr(resume, name) for name in cls.model_fields if name != "delete_on"}
+        return cls(**held, delete_on=delete_on)
 
 
 class ResumeCorrection(SQLModel, table=True):

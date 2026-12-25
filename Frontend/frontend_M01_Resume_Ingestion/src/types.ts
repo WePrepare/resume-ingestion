@@ -269,6 +269,8 @@ export interface Resume {
   confirmed: boolean;
   parse_ms: number;
   created_at: string;
+  /** Set while the student is being reminded it is unused: the day it goes if they don't open it. */
+  delete_on?: string | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -498,8 +500,10 @@ export interface ResumeEventRow {
 export interface RetentionPolicy {
   retention_days: number;
   rationale: string;
-  /** False while the ethics committee has not signed off. Shown, not hidden. */
+  /** False while the period is only a proposal. Shown, not hidden. */
   decided: boolean;
+  /** Set when this deployment drops the original PDF sooner than the resume. */
+  original_pdf_days?: number | null;
   deletable_on_request: boolean;
   expiry_is_a_tombstone: boolean;
   default_disclosure: DisclosureLevel;

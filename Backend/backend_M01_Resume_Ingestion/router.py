@@ -43,7 +43,7 @@ import urllib.error
 import urllib.request
 import uuid
 from copy import deepcopy
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
@@ -51,8 +51,8 @@ from typing import Any, Literal
 from ai_core import service
 from ai_core.concepts import normalise_alias
 from ai_core.dependencies import DependencyRegistry, DependencyStatus
-from ai_core.guard import candidate_guard, require_candidate
-from ai_core.identity import Principal
+from ai_core.guard import candidate_guard, require_candidate, require_role
+from ai_core.identity import Principal, Role
 from fastapi import (
     APIRouter,
     Depends,
@@ -78,6 +78,7 @@ from backend_M01_Resume_Ingestion import (
     objectstore,
     retention,
     safety,
+    unused,
 )
 from backend_M01_Resume_Ingestion import probes as probe_gen
 from backend_M01_Resume_Ingestion import skills as skills_mod
@@ -164,7 +165,23 @@ def enforce_access(request: Request, session: Session = Depends(get_db)) -> Prin
         # leak which ids exist to a caller who may not see any of them.
         return str(resume.candidate_id) if resume is not None else None
 
-    return candidate_guard({"resume_id": owner})(request)
+    principal = candidate_guard({"resume_id": owner})(request)
+    _note_use(request, session, principal)
+    return principal
+
+
+def _note_use(request: Request, session: Session, principal: Principal | None) -> None:
+    """The student, or an interview acting for them, asked for one of their resumes by name:
+    that is using it, and its 12 months start again (`unused.py`). Staff looking is not."""
+    named = request.path_params.get("resume_id")
+    if named is None or principal is None or principal.role is not Role.student or request.method == "DELETE":
+        return
+    try:
+        resume = session.get(Resume, uuid.UUID(str(named)))
+    except ValueError:
+        return
+    if resume is not None and principal.is_self(str(resume.candidate_id)):
+        unused.mark_used(session, resume)
 
 
 router = APIRouter(
@@ -357,6 +374,7 @@ def _ingest(
         .where(Resume.content_sha256 == digest)
     ).first()
     if existing is not None:
+        unused.mark_used(session, existing)
         # A row read before the FILE was kept (FR-1.2 landed later) has no
         # original, so it can never show its page. The same document arriving
         # again IS that original: attach it rather than discard it, so that
@@ -862,7 +880,13 @@ def get_resumes_by_candidate(candidate_id: uuid.UUID, session: Session = Depends
     rows = session.exec(
         select(Resume).where(Resume.candidate_id == candidate_id).order_by(Resume.created_at.desc())  # type: ignore[attr-defined]
     ).all()
-    return [ResumeOut.of(r) for r in rows]
+    due = {
+        use.resume_id: use.delete_on
+        for use in session.exec(
+            select(unused.ResumeUse).where(unused.ResumeUse.candidate_id == candidate_id)
+        ).all()
+    }
+    return [ResumeOut.of(r, delete_on=due.get(r.id)) for r in rows]
 
 
 @router.get("/resumes/{resume_id}/claims")
@@ -1792,7 +1816,12 @@ def delete_resume(resume_id: uuid.UUID, session: Session = Depends(get_db)):
     becomes active, so every module asking for "the student's resume" gets one
     rather than an empty answer while older versions sit there.
     """
-    resume = _require(session, resume_id)
+    _delete(session, _require(session, resume_id))
+
+
+def _delete(session: Session, resume: Resume) -> None:
+    """The deletion itself, for the student's request and for a resume unused for 12 months."""
+    resume_id = resume.id
     digest = resume.content_sha256
     source_digest = resume.source_sha256
     source_suffix = "pdf" if resume.mime == "application/pdf" else "docx"
@@ -1811,6 +1840,7 @@ def delete_resume(resume_id: uuid.UUID, session: Session = Depends(get_db)):
     marker = session.get(LibrarySynced, resume_id)
     if marker:
         session.delete(marker)
+    unused.forget(session, resume_id)
 
     contact = session.get(ResumeContact, resume_id)
     if contact:
@@ -2029,6 +2059,50 @@ def clear_library(candidate_id: uuid.UUID, session: Session = Depends(get_db)) -
     session.commit()
 
 
+class ReminderOut(BaseModel):
+    """A reminder to send today. No email here: M01 has none. The shell's server knows it."""
+
+    resume_id: uuid.UUID
+    candidate_id: uuid.UUID
+    filename: str | None
+    delete_on: date
+    days_left: int
+
+
+class SweepOut(BaseModel):
+    deleted: int
+    #: Due for deletion, but a stored file could not be removed. Tried again next time.
+    failed: int
+    reminders: list[ReminderOut]
+
+
+@router.post(
+    "/resumes/unused/sweep",
+    response_model=SweepOut,
+    tags=["rights"],
+    dependencies=[Depends(require_role(Role.admin))],
+)
+def sweep_unused(session: Session = Depends(get_db)):
+    """Delete resumes unused for 12 months whose reminders have gone out, and say which reminders
+    are due today (`unused.py`). The shell's server asks this through the day; asking again
+    changes nothing until a reminder is confirmed."""
+    deleted, failed, reminders = unused.sweep(session, lambda resume: _delete(session, resume))
+    return SweepOut(
+        deleted=deleted, failed=failed, reminders=[ReminderOut(**vars(r)) for r in reminders]
+    )
+
+
+@router.post(
+    "/resumes/unused/{resume_id}/reminded",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["rights"],
+    dependencies=[Depends(require_role(Role.admin))],
+)
+def confirm_reminder(resume_id: uuid.UUID, session: Session = Depends(get_db)) -> None:
+    """Today's reminder was sent. Only this moves a resume towards deletion."""
+    unused.reminded(session, _require(session, resume_id))
+
+
 class ShareIn(BaseModel):
     """A student granting somebody sight of their claims (§15 decision 4)."""
 
@@ -2099,7 +2173,8 @@ def disclosure(
     level = retention.disclosure_for(list(grants), viewer=viewer, candidate_id=resume.candidate_id)
     created = resume.created_at.date()
     policy = retention.retention_policy()
-    days = retention.approved_days()
+    use = session.get(unused.ResumeUse, resume.id)
+    kept_until = unused.scheduled_deletion(use) if use else retention.expires_on(created)
     return {
         "resume_id": str(resume.id),
         "viewer": viewer,
@@ -2108,7 +2183,7 @@ def disclosure(
         "retention": {
             **policy,
             "created_on": created.isoformat(),
-            "expires_on": retention.expires_on(created, days=days).isoformat(),
+            "expires_on": kept_until.isoformat(),
             "expired": retention.raw_pdf_expired(created),
         },
     }
