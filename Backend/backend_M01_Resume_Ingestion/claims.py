@@ -353,6 +353,7 @@ def segment(
     *,
     geometry: Geometry | None = None,
     confidence_penalty: float = 0.0,
+    unmasked: str | None = None,
 ) -> list[ResumeSection]:
     """Split the resume into sections, each with a confidence.
 
@@ -363,6 +364,9 @@ def segment(
     `confidence_penalty` is how much less certain everything in this document
     is — 0.15 when it came out of OCR (§6.2.6). Applied once, here, rather than
     remembered by each caller.
+
+    `unmasked` is the same text before the contact block was masked: how sure we
+    are of that block rests on an email and a phone the masked copy hides.
     """
 
     def _make(kind: SectionKind, start: int, end: int, confidence: float) -> ResumeSection:
@@ -436,7 +440,7 @@ def segment(
 
     # Anything before the first heading is the header block: name and contact.
     if marks[0][0] > 0:
-        sections.append(_make("contact", 0, marks[0][0], _contact_confidence(text[: marks[0][0]])))
+        sections.append(_make("contact", 0, marks[0][0], _contact_confidence((unmasked or text)[: marks[0][0]])))
 
     for index, (start, kind, confidence) in enumerate(marks):
         end = marks[index + 1][0] if index + 1 < len(marks) else len(text)
@@ -469,6 +473,11 @@ _LINK = re.compile(
     r"(?:/[^\s,;)\]]{0,2048})?",
     re.IGNORECASE,
 )
+
+
+def has_link(text: str) -> bool:
+    """A link a reader could open. The domain inside an email address is not one."""
+    return bool(_LINK.search(_EMAIL.sub(" ", text)))
 
 
 def _contact_confidence(block: str) -> float:
@@ -1496,6 +1505,7 @@ def extract_claims(
     concepts_for: Any,
     today: date | None = None,
     geometry: Geometry | None = None,
+    unmasked: str | None = None,
 ) -> list[ResumeClaim]:
     """Every bullet in an experience/project/achievement section, as a claim.
 
@@ -1506,6 +1516,11 @@ def extract_claims(
     into a page and a rectangle, which is what §8.3 click-a-claim-highlight-
     the-PDF needs. Pasted text has none, and every bbox is then `None` rather
     than a plausible-looking zero rectangle on a page that does not exist.
+
+    `unmasked` is the same text, character for character, before the contact
+    block was masked. It answers one question: does this bullet carry a link?
+    `redact` masks every link, so asked of `text` the answer was always no, and
+    a bullet with its repository on it scored like one with nothing behind it.
     """
     today = today or datetime.now(UTC).date()
     claim_sections = {"experience", "projects", "achievements", "publications", "unknown"}
@@ -1548,7 +1563,7 @@ def extract_claims(
                 bullet,
                 quantifiers=quantifiers,
                 concepts=concept_ids,
-                has_link=bool(_LINK.search(bullet)),
+                has_link=has_link((unmasked or text)[span.start : span.end]),
                 prominence=prominence_of(
                     section_kind=section.kind,
                     bullet_index=index,
