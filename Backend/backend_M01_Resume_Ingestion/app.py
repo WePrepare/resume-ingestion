@@ -9,6 +9,7 @@ from ai_core import capacity
 from ai_core.modules_meta import ModuleStatus, module_status
 from ai_core.schema_repair import ensure_schema
 from ai_core.signed_identity import install_from_env
+from ai_core.student_keys import ActingStudentMiddleware
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import event
@@ -89,6 +90,10 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+#: A student's request is their work: its model calls use their own Groq key when they
+#: saved one (`ai_core.student_keys`), and only theirs with STUDENT_KEYS=required.
+app.add_middleware(ActingStudentMiddleware)
 
 app.include_router(router)
 # Tailored copies (2026-11-17): one resume worded for one job, the original untouched.

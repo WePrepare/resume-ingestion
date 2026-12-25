@@ -77,3 +77,17 @@
                     Drop the original PDF this many days after its upload, sooner
                     than the resume itself. default: not set, kept with the resume.
                     (A resume unused for 12 months is always deleted, after reminders.)
+
+-------------------------------------------------------------------------------
+  STUDENTS' OWN KEYS (2026-12-26)
+-------------------------------------------------------------------------------
+
+  STUDENT_KEYS      Whose Groq key pays for reading a student's resume.
+                      prefer    the student's, if they saved one in Settings,
+                                else the platform's (default)
+                      required  only the student's. Without one, the rules
+                                still read it and no model is asked.
+                      off       always the platform's
+                    Set the same value in every module.
+
+                    The key comes from M04, so M04_BASE_URL must reach it.

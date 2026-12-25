@@ -41,6 +41,7 @@ from one the ladder wrote, everywhere, forever. Same principle as
 
 from __future__ import annotations
 
+import contextvars
 import logging
 import os
 import re
@@ -266,7 +267,11 @@ def enrich(claims: list[ResumeClaim], *, concepts_by_label: dict[str, str]) -> i
 
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="m01-probes") as pool:
         futures = {
-            pool.submit(generate, claim, concept_labels=labels_for(claim)): claim
+            # A pool's thread has a context of its own: without the copy it would not know
+            # whose work this is, and would use the platform's key.
+            pool.submit(
+                contextvars.copy_context().run, generate, claim, concept_labels=labels_for(claim)
+            ): claim
             for claim in claims
         }
         for future in as_completed(futures):
