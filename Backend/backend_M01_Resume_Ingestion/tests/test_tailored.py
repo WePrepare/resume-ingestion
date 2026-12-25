@@ -503,7 +503,6 @@ def test_the_photo_is_asked_for_as_m04_accepts_it(monkeypatch):
     secret. Without it every photo was refused, and copies printed none (2026-12-25)."""
     from ai_core import signed_identity
     from ai_core.identity import may_see
-
     from backend_M01_Resume_Ingestion import tailored_api
 
     monkeypatch.setenv("SERVICE_SECRET", "m01-test-secret")
