@@ -554,6 +554,7 @@ def _ingest(
         resume.id,
         geometry=document,
         confidence_penalty=document.confidence_penalty,
+        unmasked=scrubbed,
     )
 
     def concepts_for(bullet: str) -> tuple[list[str], list[str]]:
@@ -574,7 +575,12 @@ def _ingest(
         return hit_labels, [concepts_by_label[lab] for lab in hit_labels]
 
     claim_models = extract_claims(
-        redacted, resume.id, sections, concepts_for=concepts_for, geometry=document
+        redacted,
+        resume.id,
+        sections,
+        concepts_for=concepts_for,
+        geometry=document,
+        unmasked=scrubbed,
     )
     # §6.5.4: never store a claim whose span does not resolve. AC-1.1 is the
     # gate; this is the code that makes it true rather than hoped for.
@@ -1179,13 +1185,15 @@ def _rescore(resume: Resume, claim_id: str) -> None:
     the document to change one bullet would also discard every other correction
     the student has made in this session.
     """
-    from .claims import band, extract_quantifiers, score_claim
+    from .claims import band, extract_quantifiers, has_link, score_claim
 
     claims = deepcopy(resume.claims)
     for claim in claims:
         if str(claim.get("id")) != claim_id:
             continue
         text = claim.get("text") or ""
+        # A link still on the line reads as a masked run here; the original says it is one.
+        written = resume.raw_text[claim["span"]["start"] : claim["span"]["end"]] if _MASK in text else ""
         quantifiers = extract_quantifiers(text, claim["span"]["start"], resume.id)
         concept_ids = [
             cid
@@ -1196,7 +1204,7 @@ def _rescore(resume: Resume, claim_id: str) -> None:
             text,
             quantifiers=quantifiers,
             concepts=concept_ids,
-            has_link="http" in text or "github.com" in text,
+            has_link=has_link(text) or has_link(written),
             prominence=claim.get("prominence", 0.5),
             today=datetime.now(UTC).date(),
         )
