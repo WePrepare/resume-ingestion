@@ -12,6 +12,16 @@ import type { Resume } from "../types";
 import { BANDS } from "./bands";
 import { Panel } from "../ui/primitives";
 
+/** "2027-12-31" as "31 December 2027". The day itself, so no time zone may move it. */
+function longDate(day: string): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 export function ResumeList({
   resumes,
   onOpen,
@@ -66,6 +76,11 @@ export function ResumeList({
                         </>
                       )}
                     </span>
+                    {resume.delete_on && (
+                      <span className="mt-0.5 block text-xs text-reported">
+                        Not used for months. It will be deleted on {longDate(resume.delete_on)}; open it to keep it.
+                      </span>
+                    )}
                   </span>
                 </span>
                 <span className="shrink-0 text-xs text-ink-faint">

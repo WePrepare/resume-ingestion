@@ -5,8 +5,8 @@
  *
  * Two of the spec's open questions are not code questions:
  *
- *   3. how long do we keep the raw PDF? *Proposal: enrollment + 1 year,
- *      deletable on request. Needs the ethics-committee sign-off.*
+ *   3. how long do we keep a resume? Decided 25 December 2026: until the
+ *      student deletes it or has not used it for 12 months, with reminders.
  *   4. may a placement officer see a student's risky claims? *Proposal:
  *      aggregate only by default; individual view requires an explicit share.*
  *
@@ -19,11 +19,10 @@
  *
  * ── What this page is honest about ──────────────────────────────────────────
  *
- * There is no auth in this platform yet. So the disclosure check ANSWERS the
- * question rather than enforcing it, and the page says so rather than
- * implying a gate that is not there. `decided: false` on the retention policy
- * is rendered, not hidden — a policy in force while its sign-off is pending is
- * a fact about the system, and this is the trust screen.
+ * The disclosure check ANSWERS the question; the gate is `enforce_access`,
+ * which lets a student and an administrator in and gives staff counts only,
+ * whatever is granted here. `decided: false` on the retention policy would be
+ * rendered, not hidden: this is the trust screen.
  */
 
 import { useState } from "react";
@@ -257,29 +256,32 @@ function ShareControls({ resumeId, candidateId }: { resumeId: string; candidateI
                 {new Date(disclosure.data.retention.created_on).toLocaleDateString()}
               </Field>
               <Field label="kept until">
-                {new Date(disclosure.data.retention.expires_on).toLocaleDateString()}
-                {disclosure.data.retention.expired && " · past due"}
+                {new Date(disclosure.data.retention.expires_on).toLocaleDateString()}, unless you use it before then
               </Field>
               <Field label="policy">{disclosure.data.retention.rationale}</Field>
+              {disclosure.data.retention.original_pdf_days != null && (
+                <Field label="original PDF">
+                  removed {disclosure.data.retention.original_pdf_days} days after upload
+                  {disclosure.data.retention.expired && " · already removed"}
+                </Field>
+              )}
               <Field label="on expiry">
                 {disclosure.data.retention.expiry_is_a_tombstone
                   ? "marked deleted, never silently vanished"
-                  : "removed"}
+                  : "deleted, with its file. Your library keeps your projects and skills"}
               </Field>
             </Rows>
 
             {!disclosure.data.retention.decided && (
               <p className="mt-2 text-xs text-reported">
-                This retention period is a proposal awaiting an ethics-committee sign-off, not a
-                settled policy. It is the one in force in the meantime, and it is shown rather than
-                assumed so that the sign-off changes a number here rather than a surprise later.
+                This retention period is a proposal, not a settled policy. It is the one in force
+                in the meantime.
               </p>
             )}
 
             <p className="mt-2 text-xs text-ink-faint">
-              There is no login on this platform yet, so this answers the question rather than
-              enforcing it &mdash; it is what an authenticated viewer <em>would</em> be allowed.
-              Saying that plainly is better than a padlock that is not attached to anything.
+              Only you and an administrator can open your resume. For now staff see counts only,
+              even with a grant: it records your choice until their view is built.
             </p>
           </div>
         )}

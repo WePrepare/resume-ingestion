@@ -19,10 +19,12 @@ with no share gate has decided "anyone".
 
 ── The stance each defaults to ────────────────────────────────────────────────
 
-The proposed period is visible until an approved deployment policy is set.
-The approved duration governs reads and the opt-in expiry job. Deleting the
-original preserves the saved text and its evidence spans. Disclosure defaults
-to aggregate-only when a student has granted no individual access.
+Decision 3 was made on 25 December 2026: a resume is kept until its student deletes
+it, or until nobody has used it for 12 months, and then it is deleted after reminders
+(`unused.py`). A deployment may also drop the original PDF sooner
+(`M01_APPROVED_PDF_RETENTION_DAYS`, `expire_pdfs.py`); that keeps the saved text and
+its evidence spans. Disclosure, still open, defaults to aggregate-only when a student
+has granted no individual access.
 """
 
 from __future__ import annotations
@@ -34,15 +36,13 @@ from enum import StrEnum
 
 from sqlmodel import Field, SQLModel
 
-#: §15 decision 3's proposal, as the default. Overridable per deployment
-#: because the committee may say something else and the code should not have
-#: to change when they do.
-DEFAULT_RETENTION_DAYS = int(os.environ.get("M01_RETENTION_DAYS", 365 * 5))
+#: 12 months since the student last used the resume (`unused.py` counts them).
+UNUSED_DAYS = 365
 
-#: A student's enrollment plus a year — the proposal's shape. Four years of a
-#: B.Tech plus one is the number above; this exists so the intent survives if
-#: somebody edits the constant.
-RETENTION_RATIONALE = "enrollment + 1 year (§15 decision 3, pending ethics sign-off)"
+RETENTION_RATIONALE = (
+    "Deleted 12 months after you last used it. We remind you every week in the last month, "
+    "and every day in the last week"
+)
 
 
 def approved_days() -> int | None:
@@ -132,8 +132,8 @@ def disclosure_for(
 
 
 def expires_on(created: date, *, days: int | None = None) -> date:
-    """When a raw artifact may be tombstoned (§15 decision 3)."""
-    return created + timedelta(days=days if days is not None else DEFAULT_RETENTION_DAYS)
+    """`days` after `created`: 12 months unless told otherwise."""
+    return created + timedelta(days=days if days is not None else UNUSED_DAYS)
 
 
 def is_expired(created: date, *, today: date | None = None, days: int | None = None) -> bool:
@@ -147,12 +147,14 @@ def retention_policy() -> dict[str, object]:
     question a student is entitled to ask and a placement cell will be asked,
     and an answer that requires reading the source is not an answer.
     """
-    days = approved_days()
     return {
-        "retention_days": days if days is not None else DEFAULT_RETENTION_DAYS,
-        "rationale": "Approved deployment policy measured from upload" if days is not None else RETENTION_RATIONALE,
-        "decided": days is not None,
+        "retention_days": UNUSED_DAYS,
+        "rationale": RETENTION_RATIONALE,
+        "decided": True,
+        #: Set when this deployment drops the original PDF sooner than the resume itself.
+        "original_pdf_days": approved_days(),
         "deletable_on_request": True,
-        "expiry_is_a_tombstone": True,
+        # The resume and its file are removed, not marked. Nobody is surprised by it: `unused.py`.
+        "expiry_is_a_tombstone": False,
         "default_disclosure": Disclosure.aggregate_only.value,
     }

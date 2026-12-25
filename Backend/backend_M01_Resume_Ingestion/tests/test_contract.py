@@ -48,6 +48,14 @@ ALIASES: dict[tuple[str, str], str] = {
 }
 
 
+#: Asked by the shell's server, never by a page, so there is no client for them in api.ts.
+#: Admin only, which is what makes that safe to say; the test below holds them to it.
+SERVER_ONLY: set[tuple[str, str]] = {
+    ("POST", "/v1/resumes/unused/sweep"),
+    ("POST", "/v1/resumes/unused/{resume_id}/reminded"),
+}
+
+
 def _routes() -> set[tuple[str, str]]:
     """Every path this app serves.
 
@@ -96,7 +104,9 @@ def test_every_endpoint_has_a_client():
     orphans = sorted(
         f"{method} {path}"
         for method, path in _routes()
-        if (method, path) not in ALIASES and not _client_exists_for(path, api)
+        if (method, path) not in ALIASES
+        and (method, path) not in SERVER_ONLY
+        and not _client_exists_for(path, api)
     )
 
     assert not orphans, "backend routes with no client in api.ts:\n  " + "\n  ".join(orphans)
@@ -121,6 +131,13 @@ def test_every_hook_is_mounted_by_a_screen():
     dead = sorted(hook for hook in hooks if not re.search(rf"\b{hook}\b", components))
 
     assert not dead, "hooks that no screen mounts:\n  " + "\n  ".join(dead)
+
+
+def test_a_route_without_a_page_is_for_admins_only():
+    paths = app.openapi()["paths"]
+    for method, path in SERVER_ONLY:
+        gates = [name for need in paths[path][method.lower()]["security"] for name in need]
+        assert gates == ["role:admin"], f"{method} {path}"
 
 
 def test_an_alias_is_only_ever_a_second_spelling():

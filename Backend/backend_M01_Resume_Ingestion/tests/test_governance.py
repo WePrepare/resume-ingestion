@@ -129,11 +129,13 @@ def test_the_retention_policy_is_readable_not_buried(client, m04_up):
 
     policy = client.get(f"/v1/resumes/{data['id']}/disclosure?viewer=x").json()["retention"]
 
-    assert policy["retention_days"] > 0
+    # Decided on 25 December 2026: 12 months unused, with reminders (test_unused.py).
+    assert policy["retention_days"] == 365
     assert policy["deletable_on_request"] is True
-    # Honest about its own status: the ethics committee has not signed this off.
-    assert policy["decided"] is False
-    assert "ethics" in policy["rationale"] or "§15" in policy["rationale"]
+    assert policy["decided"] is True
+    assert "12 months" in policy["rationale"]
+    created = datetime.fromisoformat(data["created_at"]).date()
+    assert policy["expires_on"] >= (created + timedelta(days=365)).isoformat()
 
 
 def test_expiry_is_computed_from_the_creation_date():
@@ -143,15 +145,13 @@ def test_expiry_is_computed_from_the_creation_date():
     assert retention.is_expired(created, today=date(2026, 1, 15), days=30) is False
 
 
-def test_expiry_is_a_tombstone_not_a_silent_delete(client, m04_up):
-    """`ai_core.evidence` separates "deleted on purpose" from "never existed"
-    precisely so a student's past scores do not rewrite themselves when a
-    retention job runs. The policy says which one expiry is."""
+def test_the_policy_says_expiry_removes_the_resume(client, m04_up):
+    """Not a tombstone: the text and the file go, which is what the student was told."""
     m04_up()
     data = _ingest(client)
     policy = client.get(f"/v1/resumes/{data['id']}/disclosure?viewer=x").json()["retention"]
 
-    assert policy["expiry_is_a_tombstone"] is True
+    assert policy["expiry_is_a_tombstone"] is False
 
 
 # ---------------------------------------------------------------------------
