@@ -1170,6 +1170,16 @@ _INFLATED_TITLE = re.compile(
     re.IGNORECASE,
 )
 
+#: "Lead" as a person to sell to, not a position held: "kept a sheet of every
+#: lead" was read as claiming to have led something (2026-12-26).
+_SALES_LEAD = re.compile(
+    r"\b(?:(?:every|each|per|qualified|warm|cold|hot|digital|inbound|outbound|potential)\s+lead|"
+    r"(?:converted|closed|called|contacted|followed\s+up)\s+(?:a|the|one)\s+lead|"
+    r"lead\s+(?:generation|gen|conversion|nurturing|management|qualification|tracking|tracker|"
+    r"lists?|sources?|sheets?|times?|data|follow[- ]?ups?))\b",
+    re.IGNORECASE,
+)
+
 #: What makes a leadership claim checkable: a number of people, a duration, or
 #: a named deliverable.
 _TEAM_EVIDENCE = re.compile(
@@ -1380,7 +1390,7 @@ def find_red_flags(
 
     # --- a title the bullet does not support -----------------------------
     for claim in claims:
-        match = _INFLATED_TITLE.search(claim.text)
+        match = _INFLATED_TITLE.search(_SALES_LEAD.sub(" ", claim.text))
         if not match:
             continue
         if _TEAM_EVIDENCE.search(claim.text) or claim.quantifiers:
@@ -1411,7 +1421,8 @@ def find_red_flags(
                 kind="claim_skill_mismatch",
                 severity="info",
                 explanation=(
-                    f"{len(listed_only)} skill(s) appear only in your skills list and in no "
+                    f"{len(listed_only)} skill{' appears' if len(listed_only) == 1 else 's appear'} "
+                    "only in your skills list and in no "
                     "project or experience bullet. A skill with no story attached is the "
                     "easiest thing on a resume to get caught on."
                 ),
