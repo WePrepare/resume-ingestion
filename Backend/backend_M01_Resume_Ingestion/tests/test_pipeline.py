@@ -525,6 +525,21 @@ def test_a_leadership_claim_with_a_team_size_is_not_flagged(client, m04_up):
     assert not [f for f in data["red_flags"] if f["kind"] == "title_inflation"]
 
 
+def test_a_sales_lead_is_not_a_title(client, m04_up):
+    """"Every lead" is a person to call, and nobody claimed to have led anything."""
+    m04_up()
+    data = _ingest(
+        client,
+        "EXPERIENCE\n"
+        "- Kept a Google Sheet of every lead, call date and follow-up.\n"
+        "- Handled lead generation for the college fest.\n",
+    )
+    assert not [f for f in data["red_flags"] if f["kind"] == "title_inflation"]
+
+    still = _ingest(client, "EXPERIENCE\n- Tech lead for the college website, lead generation too.\n")
+    assert [f for f in still["red_flags"] if f["kind"] == "title_inflation"]
+
+
 def test_a_duplicate_heavy_document_does_not_produce_unbounded_flags(client, m04_up):
     """The regression this cost an eighty-second test run to find.
 
